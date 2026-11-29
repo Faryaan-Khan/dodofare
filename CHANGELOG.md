@@ -2,6 +2,27 @@
 
 All notable changes to DodoFare (called Skyward up to v2.2.1). Versions follow [semantic versioning](https://semver.org).
 
+## [2.4.0] - 2026-11-30
+
+### Added
+- **Return trips** (one-way stays): real round-trip fares for whole months or exact dates, with booking links for every site.
+- **Exact-date search** alongside whole-month search.
+- **Airlines known to fly a route**, direct or with one stop (e.g. Emirates via Dubai, Qatar via Doha), from schedule
+  data, filtered to active airlines; plus a "Check price" link for each.
+- **Honest forecast error**, shown as a percentage: measured on real fares only, plus a backtest of the actual job
+  (forecasting a real fare a few days ahead from its current price) against a naive baseline.
+- **Engineering docs** under `docs/engineering`: SRS (FR/NFR, MoSCoW), use cases, C4-style and sequence diagrams,
+  ER and state diagrams, ADRs, test plan with traceability, risks.
+
+### Changed
+- The model gives real fares more weight than the baseline history, and a route's typical price now comes from its real fares.
+- Number inputs accept digits only (no "-", "+", "e" or pasted junk), with themed gold steppers; the server rejects
+  targets of 0 or below and absurd values.
+- The month picker is wider so the year always shows.
+- Sidebar: the item you click stays highlighted (scroll tracking only takes over when you scroll).
+- Copy now matches reality: watched and busy routes are checked about every 2 minutes.
+- Dependencies updated (pandas 3, numpy 2.5, pytest 9, pydantic 2.14, psycopg 3.3, uvicorn 0.54, CI actions).
+- New DodoFare screenshots; older Skyward screenshots kept as history.
 ## [2.3.0] - 2026-11-30
 
 ### Added

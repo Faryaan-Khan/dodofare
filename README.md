@@ -17,10 +17,10 @@
 
 [**Open the live site →**](https://skyward-tv5y.onrender.com) &nbsp;·&nbsp; [Releases](https://github.com/Faryaan-Khan/skyward/releases) &nbsp;·&nbsp; [Engineering docs](docs/engineering/README.md) &nbsp;·&nbsp; [Security](SECURITY.md)
 
-<img src="docs/screenshot.png" alt="DodoFare dashboard at night: flight search, great-circle route on a globe, predicted price drops" width="820">
+<img src="docs/dodofare-dark.png" alt="DodoFare dashboard at night: flight search, great-circle route on a globe, predicted price drops" width="820">
 
 <details><summary>Day mode</summary>
-<img src="docs/screenshot-light.png" alt="DodoFare dashboard in day mode" width="820">
+<img src="docs/dodofare-light.png" alt="DodoFare dashboard in day mode" width="820">
 </details>
 
 </div>
