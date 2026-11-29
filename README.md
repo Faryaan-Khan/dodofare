@@ -15,7 +15,7 @@
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-f7931e?style=flat-square&logo=scikitlearn&logoColor=white)
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue?style=flat-square)](LICENSE)
 
-[**Open the live site →**](https://skyward-tv5y.onrender.com) &nbsp;·&nbsp; [Releases](https://github.com/Faryaan-Khan/skyward/releases) &nbsp;·&nbsp; [Security](SECURITY.md)
+[**Open the live site →**](https://skyward-tv5y.onrender.com) &nbsp;·&nbsp; [Releases](https://github.com/Faryaan-Khan/skyward/releases) &nbsp;·&nbsp; [Engineering docs](docs/engineering/README.md) &nbsp;·&nbsp; [Security](SECURITY.md)
 
 <img src="docs/screenshot.png" alt="DodoFare dashboard at night: flight search, great-circle route on a globe, predicted price drops" width="820">
 
