@@ -7,13 +7,13 @@
 <title>DodoFare · Worldwide flight prices & forecasts</title>
 <meta name="description" content="Search flights worldwide, see live prices in your currency, compare booking sites, and let machine learning tell you when prices will drop.">
 <meta name="color-scheme" content="dark light">
-<script src="/static/theme.js?v=2.3.0"></script>
+<script src="/static/theme.js?v=2.4.0"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha256-dEAdc43T4D7l37O2hBIQ/ixOrYqWDEARykugt4qf2PM=" crossorigin="anonymous" defer></script>
-<link rel="stylesheet" href="/static/styles.css?v=2.3.0">
+<link rel="stylesheet" href="/static/styles.css?v=2.4.0">
 </head>
 <body>
 <div class="app">
@@ -80,6 +80,16 @@
           <span class="eyebrow">Flight search</span>
           <span class="chip live" id="hero-chip">● Live</span>
         </div>
+        <div class="search-toggles">
+          <div class="seg" role="group" aria-label="Trip type">
+            <button type="button" data-trip="oneway" class="on" aria-pressed="true">One-way</button>
+            <button type="button" data-trip="return" aria-pressed="false">Return</button>
+          </div>
+          <div class="seg" role="group" aria-label="Dates">
+            <button type="button" data-when="month" class="on" aria-pressed="true">Whole month</button>
+            <button type="button" data-when="date" aria-pressed="false">Exact date</button>
+          </div>
+        </div>
         <form id="search" class="search-form" autocomplete="off">
           <div class="field place">
             <label for="from">From</label>
@@ -92,11 +102,19 @@
             <input id="to" placeholder="City or airport" required>
             <ul class="suggest" role="listbox"></ul>
           </div>
-          <div class="field">
-            <label for="month">Month</label>
-            <input id="month" type="month" required>
+          <div class="search-dates">
+            <div class="field">
+              <label for="month" id="depart-label">Departure month</label>
+              <input id="month" type="month" required>
+              <input id="date" type="date" hidden>
+            </div>
+            <div class="field" id="ret-field" hidden>
+              <label for="ret-month" id="ret-label">Return month</label>
+              <input id="ret-month" type="month">
+              <input id="ret-date" type="date" hidden>
+            </div>
+            <button class="btn gold" type="submit">Search</button>
           </div>
-          <button class="btn gold" type="submit">Search</button>
         </form>
 
         <div class="route-title">
@@ -108,7 +126,7 @@
             <small>Cheapest · book ↗</small><b id="s-cheapest">–</b><span id="s-cheapest-date"></span></a>
           <div><small>Typical</small><b id="s-typical">–</b><span>model median</span></div>
           <div><small>Model call</small><b id="s-call">–</b><span id="s-call-sub"></span></div>
-          <div><small>Forecast error</small><b id="s-mae">–</b><span>avg. per fare</span></div>
+          <div><small>Forecast error</small><b id="s-mae">–</b><span>average miss</span></div>
         </div>
 
         <div class="globe-wrap" id="globe-wrap">
@@ -142,6 +160,22 @@
     </section>
 
     <!-- ===== Fares table ===== -->
+    <!-- ===== Return trips (shown in Return mode) ===== -->
+    <section class="card" id="returns" hidden>
+      <div class="card-head">
+        <span class="eyebrow">Return trips</span>
+        <small class="muted" id="returns-note"></small>
+      </div>
+      <p class="muted small">Real round-trip fares, cheapest first. Click a price to open that exact trip, or use Compare for other sites.
+        Price forecasts are for one-way fares, so they aren't shown here.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Depart</th><th>Return</th><th>Price</th><th>Airline</th><th>Stops (out / back)</th><th>Book</th></tr></thead>
+          <tbody id="return-body"><tr><td colspan="6" class="empty">Choose your dates and search.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="card" id="fares">
       <div class="card-head">
         <span class="eyebrow">Fares by date</span>
@@ -169,9 +203,11 @@
           <tbody id="airline-body"><tr><td colspan="6" class="empty">Search a route to compare airlines.</td></tr></tbody>
         </table>
       </div>
+      <div id="known-airlines" class="known" hidden></div>
     </section>
 
-    <!-- ===== Charts ===== -->    <section class="grid-2">
+    <!-- ===== Charts ===== -->
+    <section class="grid-2" id="charts">
       <div class="card">
         <div class="card-head"><span class="eyebrow">Buy-or-wait forecast</span><span class="chip" id="fc-chip">–</span></div>
         <p class="muted small" id="fc-reason">Pick a date in the fares table to see how its price is expected to move.</p>
@@ -191,7 +227,7 @@
       </div>
       <div class="card" id="alerts">
         <div class="card-head"><span class="eyebrow">Price alerts</span><span class="muted small">private to this browser</span></div>
-        <p class="muted small" id="alert-how">We check real prices around the clock and only message you when it matters:
+        <p class="muted small" id="alert-how">We check the real price of every watched trip about every 2 minutes and only message you when it matters:
           at most once a day per trip, never for a guess. Every message has a one-tap stop link.</p>
         <form id="watch" class="watch-form">
           <div class="field"><label for="w-date">Departure</label><input id="w-date" type="date" required></div>
@@ -221,7 +257,7 @@
 
     <footer>
       <p>Fares: Aviasales data via the Travelpayouts Data API. Aviasales compares hundreds of airlines and travel agencies;
-        prices are cached from real searches in the last ~48 hours and refreshed every 15 minutes.
+        prices are cached from real searches in the last ~48 hours. Busy and watched routes refresh about every 2 minutes, others every 15.
         Booking links open each site's own search, and the final price is set there. Rates by <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">ExchangeRate-API</a>.
         Earth imagery: NASA. Forecasts are estimates, not guarantees.</p>
       <p>Some Aviasales links are affiliate links: DodoFare may earn a commission if you book, at no extra cost to you.
@@ -232,7 +268,8 @@
   </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/static/airlines.js?v=2.3.0" defer></script>
-<script src="/static/app.js?v=2.3.0" defer></script>
+<script src="/static/airlines.js?v=2.4.0" defer></script>
+<script src="/static/inputs.js?v=2.4.0" defer></script>
+<script src="/static/app.js?v=2.4.0" defer></script>
 </body>
 </html>

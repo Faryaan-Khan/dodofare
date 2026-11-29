@@ -61,6 +61,7 @@
     $("who").textContent = `Alerts for ${data.email}. This page is private to you; don't share the link.`;
     $("list").innerHTML = data.watches.length ? data.watches.map(card).join("")
       : `<div class="how-card"><p>You have no active alerts. <a href="/">Search a flight</a> and press "Watch this trip".</p></div>`;
+    window.enhanceNumberInputs && window.enhanceNumberInputs($("list"));
     show("list-wrap");
   }
 

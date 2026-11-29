@@ -336,6 +336,7 @@ def calibrate_synthetic(df: pd.DataFrame) -> pd.DataFrame:
         synth = df.loc[r & ~live & window & ~df["is_sale"].astype(bool), "price"]
         if len(real) >= 10 and len(synth) >= 10:
             df.loc[r & ~live, "price"] *= real.median() / synth.median()
+    df["live"] = live   # lets the model weight real fares more and report its error on them
     return df.drop(columns="source")
 
 

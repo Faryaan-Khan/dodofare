@@ -167,3 +167,44 @@ def fetch_month(origin: str, dest: str, month: str, currency: str = "usd",
             "link": link,
         })
     return out
+
+
+def fetch_return(origin: str, dest: str, depart: str, ret: str, currency: str = "usd",
+                 client: httpx.Client | None = None) -> list[dict]:
+    """Cheapest real round-trip fares. `depart` / `ret` are YYYY-MM-DD or YYYY-MM (whole month)."""
+    token = os.getenv("TRAVELPAYOUTS_TOKEN")
+    if not token:
+        return []
+    params = {"origin": origin, "destination": dest, "departure_at": depart, "return_at": ret, "one_way": "false",
+              "currency": currency, "sorting": "price", "unique": "false", "limit": 200}
+    own = client is None
+    client = client or httpx.Client(timeout=30)
+    rows: list[dict] = []
+    try:
+        for extra in ({}, {"direct": "true"}):
+            r = client.get(BASE, params={**params, **extra}, headers={"X-Access-Token": token})
+            if extra and r.status_code >= 400:
+                continue
+            r.raise_for_status()
+            body = r.json()
+            rows += body.get("data", []) if body.get("success", True) else []
+    finally:
+        if own:
+            client.close()
+    out, seen = [], set()
+    for o in rows:
+        try:
+            dep = dt.date.fromisoformat(o["departure_at"][:10])
+            back = dt.date.fromisoformat(o["return_at"][:10])
+            price = float(o["price"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        key = (dep, back, o.get("airline"), price)
+        if key in seen:
+            continue
+        seen.add(key)
+        link = o.get("link")
+        out.append({"depart": dep, "return": back, "price": price, "carrier": o.get("airline"),
+                    "transfers": o.get("transfers"), "return_transfers": o.get("return_transfers"),
+                    "link": with_marker("https://www.aviasales.com" + link) if link else None})
+    return sorted(out, key=lambda x: x["price"])

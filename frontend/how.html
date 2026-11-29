@@ -7,11 +7,11 @@
 <title>How DodoFare works · Simple guide</title>
 <meta name="description" content="How DodoFare finds real flight prices, predicts when they'll drop, and lets you book on the site you trust.">
 <meta name="color-scheme" content="dark light">
-<script src="/static/theme.js?v=2.3.0"></script>
+<script src="/static/theme.js?v=2.4.0"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/styles.css?v=2.3.0">
+<link rel="stylesheet" href="/static/styles.css?v=2.4.0">
 </head>
 <body class="how">
 <header class="how-top">
@@ -64,7 +64,7 @@
         <ul class="fake-suggest"><li><b>Tokyo</b><small>Japan · all airports</small><em>TYO</em></li><li><b>Haneda Airport</b><small>Tokyo, Japan</small><em>HND</em></li></ul>
       </div>
       <h2>Search anywhere</h2>
-      <p>Type any city or airport in the world (or tap one on the 3D earth), then pick a month.</p>
+      <p>Type any city or airport in the world (or tap one on the 3D earth). Pick one-way or return, and a whole month or an exact date.</p>
     </article>
 
     <article class="step">
@@ -108,7 +108,7 @@
         <span class="bell">🔔</span>
       </div>
       <h2>Get a heads-up</h2>
-      <p>Set a price alert by email or Telegram. We message you only when your trip really gets cheaper, at most once a day.</p>
+      <p>Set an alert by email or Telegram: your target price (in your own currency), the best time to buy, a new lowest price, or a weekly summary. At most one message a day.</p>
     </article>
   </section>
 
@@ -157,8 +157,10 @@
     <details><summary>Do you sell tickets?</summary><p>No. DodoFare finds and compares prices, then sends you to the airline or booking site, where you book and pay.</p></details>
     <details><summary>Why is the price a bit different on the booking site?</summary><p>Fares change constantly. Ours is the cheapest real fare found recently; seats at that price can sell out. Click through to see the live price.</p></details>
     <details><summary>What does "predicted drop" mean?</summary><p>The model expects that fare to get cheaper before departure, and shows the best day to buy. It's a forecast, not a guarantee, so if the price already suits you, book.</p></details>
-    <details><summary>How do Telegram alerts work?</summary><p>Tick "Also message me on Telegram" when you create an alert. Telegram opens our bot; press <b>Start</b> and you're connected. Send <b>/stop</b> anytime to stop.</p></details>
-    <details><summary>Can I see prices in my currency?</summary><p>Yes. Choose from 160+ currencies at the top of the dashboard; exchange rates update daily.</p></details>
+    <details><summary>How do Telegram alerts work?</summary><p>Tick "Also message me on Telegram" when you create an alert. A QR code appears: scan it with your phone's camera and press <b>Start</b> in Telegram. No Telegram on your computer? Tap "Connect Telegram" in the confirmation email on your phone instead. Send <b>/stop</b> anytime to stop.</p></details>
+    <details><summary>How do I change or stop my alerts?</summary><p>Go to <a href="/manage">Manage my alerts</a> and enter your email. We'll send a private link that works on any device for 24 hours, no account needed. Every alert email also has this link. From there you can change the target, currency and alert types, pause, or delete.</p></details>
+    <details><summary>Can I search return trips or an exact date?</summary><p>Yes. Use the One-way / Return and Whole month / Exact date switches above the search box. Return trips show real round-trip fares; price forecasts are for one-way fares.</p></details>
+    <details><summary>Can I see prices in my currency?</summary><p>Yes. Choose from 160+ currencies at the top of the dashboard; exchange rates update daily. Alert targets stay in the currency you chose, so RM1,000 stays RM1,000.</p></details>
   </section>
 
   <!-- ===== Under the hood: for the curious ===== -->
@@ -169,8 +171,8 @@
       <p class="muted">A closer look at what happens behind each search, in plain language. Numbers marked
         <span class="live-badge">live</span> come straight from the running system.</p>
       <div class="live-stats" id="live-stats" aria-live="polite">
-        <div><small>Average forecast error</small><b data-k="mae">–</b></div>
-        <div><small>As a share of the price</small><b data-k="mape">–</b></div>
+        <div><small>Average forecast miss</small><b data-k="mape">–</b></div>
+        <div><small>In money terms</small><b data-k="mae">–</b></div>
         <div><small>Real fares on file</small><b data-k="fares">–</b></div>
         <div><small>Routes with live prices</small><b data-k="routes">–</b></div>
         <div><small>Model last updated</small><b data-k="trained">–</b></div>
@@ -235,7 +237,9 @@
       <ul class="ticks">
         <li>Email alerts only start after you confirm your address, so nobody can sign you up.</li>
         <li>Alerts are based on a <b>real price you can buy</b>, never on a forecast.</li>
-        <li>At most <b>one message per trip per day</b>, and a repeat only if the price falls further.</li>
+        <li>At most <b>one message per trip per day</b>, and a repeat only if the price falls further. Weekly summaries come at most once a week.</li>
+        <li>Your target stays in <b>your currency</b>, and every message uses it.</li>
+        <li>Change, pause or delete any alert from <b>Manage my alerts</b>, on any device, without an account.</li>
         <li>Every message has a one-tap stop link; on Telegram, just send /stop.</li>
       </ul>
     </details>
@@ -255,7 +259,8 @@
       <ul class="ticks">
         <li>Show a seat-level live quote from every airline. Prices are recent real fares, so confirm on the booking site.</li>
         <li>Cover every date on very quiet routes: if few people search a route, there may be gaps.</li>
-        <li>Return trips, multi-city and business class are on the way; today it's one-way economy for one adult.</li>
+        <li>Multi-city trips, business class and more than one passenger are on the way; today it's economy for one adult.</li>
+        <li>Price forecasts cover one-way fares; return trips show real prices without a forecast.</li>
       </ul>
     </details>
   </section>
@@ -266,6 +271,6 @@
   </section>
 </main>
 <footer><p>© 2026 Faryaan Khan · <a href="/">DodoFare</a> · <a href="/static/legal.html">Terms and privacy</a> · <a href="https://github.com/Faryaan-Khan/skyward" target="_blank" rel="noopener">Source on GitHub</a></p></footer>
-<script src="/static/how.js?v=2.3.0" defer></script>
+<script src="/static/how.js?v=2.4.0" defer></script>
 </body>
 </html>

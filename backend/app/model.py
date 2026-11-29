@@ -47,30 +47,45 @@ def featurize(base: float | pd.Series, depart: pd.Series, observed: pd.Series) -
     })
 
 
+LIVE_WEIGHT = 4.0   # real fares count more than the synthetic baseline history
+
+
 class FareForecaster:
     def __init__(self) -> None:
-        self.model = HistGradientBoostingRegressor(max_iter=300, learning_rate=0.08, random_state=0)
+        self.model = HistGradientBoostingRegressor(max_iter=400, learning_rate=0.06, l2_regularization=0.1,
+                                                   min_samples_leaf=30, random_state=0)
         self.mae: float | None = None
         self.mape: float | None = None
+        self.mae_live: float | None = None    # error on real fares only (the honest number)
+        self.mape_live: float | None = None
         self.bases: dict[str, float] = {}
 
     # ---- training ----
     def fit(self, df: pd.DataFrame) -> "FareForecaster":
         df = df[~df["is_sale"].astype(bool)].reset_index(drop=True)  # learn the normal market
+        live = df["live"].astype(bool).to_numpy() if "live" in df else np.zeros(len(df), bool)
         self.bases = df.groupby("route")["price"].median().astype(float).to_dict()
+        if live.any():   # a route's typical price comes from its real fares when we have them
+            self.bases.update(df[live].groupby("route")["price"].median().astype(float).to_dict())
         base = df["route"].map(self.bases).to_numpy()
         X = featurize(base, df["depart"], df["observed"])
         y = np.log(df["price"].to_numpy()) - np.log(base)
+        w = np.where(live, LIVE_WEIGHT, 1.0)
         n = len(X)
         idx = np.random.default_rng(0).permutation(n)
         split = int(n * 0.85)
-        self.model.fit(X.iloc[idx[:split]], y[idx[:split]])
+        self.model.fit(X.iloc[idx[:split]], y[idx[:split]], sample_weight=w[idx[:split]])
         test = idx[split:]
         pred = base[test] * np.exp(self.model.predict(X.iloc[test]))
         actual = df["price"].to_numpy()[test]
-        self.mae = float(np.mean(np.abs(pred - actual)))
-        self.mape = float(np.mean(np.abs(pred - actual) / actual))
-        self.model.fit(X, y)
+        err = np.abs(pred - actual)
+        self.mae = float(np.mean(err))
+        self.mape = float(np.mean(err / actual))
+        lt = live[test]
+        if lt.sum() >= 30:
+            self.mae_live = float(np.mean(err[lt]))
+            self.mape_live = float(np.mean(err[lt] / actual[lt]))
+        self.model.fit(X, y, sample_weight=w)
         return self
 
     # ---- prediction ----

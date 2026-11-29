@@ -29,7 +29,7 @@ def _url() -> str:
             if url.startswith(prefix):
                 return "postgresql+psycopg://" + url[len(prefix):]
         return url
-    return "sqlite:///" + os.getenv("DODOFARE_DB", _DEFAULT_SQLITE)
+    return "sqlite:///" + (os.getenv("DODOFARE_DB") or os.getenv("SKYWARD_DB") or _DEFAULT_SQLITE)  # old name still works
 
 
 metadata = MetaData()

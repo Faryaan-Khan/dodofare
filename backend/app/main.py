@@ -309,6 +309,8 @@ def status():
             "model_trained_at": _iso(STATE["model_created"]),
             "model_mae": model().mae,
             "model_mape": getattr(model(), "mape", None),
+            "model_mae_live": getattr(model(), "mae_live", None),
+            "model_mape_live": getattr(model(), "mape_live", None),
         }
     return cached("status", build)
 
@@ -373,12 +375,17 @@ def events():
 # ---- search ----
 
 @app.get("/api/search")
-def search(origin: str, destination: str, request: Request, month: str | None = None, background: bool = False):
-    """Live fares for any city pair for one month, with the model's view of each date."""
+def search(origin: str, destination: str, request: Request, month: str | None = None, date: dt.date | None = None,
+           background: bool = False):
+    """Live fares for any city pair for one month (or around one exact date), with the model's view of each date."""
     o, d = origin.strip().upper(), destination.strip().upper()
     if not (IATA.match(o) and IATA.match(d)) or o == d:
         raise HTTPException(400, "Choose two different cities or airports")
     today = dt.date.today()
+    if date is not None:
+        if date <= today or date > today + dt.timedelta(days=366):
+            raise HTTPException(400, "Choose a date within the next 12 months")
+        month = f"{date.year:04d}-{date.month:02d}"
     month = month or f"{today.year:04d}-{today.month:02d}"
     if not MONTH_RE.match(month):
         raise HTTPException(400, "Month must look like 2027-01")
@@ -411,7 +418,7 @@ def search(origin: str, destination: str, request: Request, month: str | None = 
             .order_by(f.depart))) if day else []
     meta = _meta_out(route, _route_meta([route]).get(route))
     base = _route_base(route)
-    out = {"route": meta, "month": month, "fares": [], "summary": None,
+    out = {"route": meta, "month": month, "date": _iso(date), "fares": [], "summary": None,
            "fetched_at": _iso(max((r["fetched_at"] for r in rows if r["fetched_at"]), default=None))}
     if not rows:
         return out
@@ -436,6 +443,57 @@ def search(origin: str, destination: str, request: Request, month: str | None = 
     }
     out["airlines"] = _airline_summary(offers)
     return out
+
+
+def _date_or_month(v: str, name: str) -> str:
+    if re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", v or ""):
+        try:
+            (dt.date.fromisoformat(v) if len(v) == 10 else dt.date.fromisoformat(v + "-01"))
+            return v
+        except ValueError:
+            pass
+    raise HTTPException(400, f"{name} must look like 2027-01-15 or 2027-01")
+
+
+@app.get("/api/search-return")
+def search_return(origin: str, destination: str, depart: str, ret: str, request: Request):
+    """Real round-trip fares (cheapest first). Dates are YYYY-MM-DD, or YYYY-MM for a whole month.
+    Forecasts are for one-way fares, so none are attached here."""
+    o, d = origin.strip().upper(), destination.strip().upper()
+    if not (IATA.match(o) and IATA.match(d)) or o == d:
+        raise HTTPException(400, "Choose two different cities or airports")
+    depart, ret = _date_or_month(depart, "Departure"), _date_or_month(ret, "Return")
+    if ret < depart:
+        raise HTTPException(400, "The return must be after the departure")
+    _rate_limit(request, "search", SEARCH_LIMIT_PER_MIN)
+    route = f"{o}-{d}"
+    ingest.register_search(route)
+
+    def build():
+        try:
+            rows = travelpayouts.fetch_return(o, d, depart, ret)
+        except Exception as e:
+            log.warning("return search failed %s %s %s: %s", route, depart, ret, e)
+            rows = []
+        today = dt.date.today()
+        rows = [r for r in rows if r["depart"] > today and r["return"] >= r["depart"]][:60]
+        best: dict[str, dict] = {}
+        for r in rows:
+            best.setdefault(r["carrier"] or "?", r)
+        return {"route": _meta_out(route, _route_meta([route]).get(route)), "depart": depart, "return": ret,
+                "trips": [{**r, "depart": r["depart"].isoformat(), "return": r["return"].isoformat()} for r in rows],
+                "airlines": [{**v, "depart": v["depart"].isoformat(), "return": v["return"].isoformat()}
+                             for v in sorted(best.values(), key=lambda x: x["price"])]}
+    return cached(f"ret:{route}:{depart}:{ret}", build, seconds=300)
+
+
+@app.get("/api/route-airlines/{route}")
+def route_airlines(route: str, response: Response):
+    """Airlines known to fly a route, direct or with one stop (schedule data, cached for a day)."""
+    route = _check_route(route)
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    from .sources import schedules
+    return cached(f"sched:{route}", lambda: schedules.airlines_for(route[:3], route[4:]), seconds=86400)
 
 
 def _offers(route: str, start: dt.date, end: dt.date) -> dict[dt.date, list[dict]]:
@@ -688,6 +746,14 @@ class ManageRequest(BaseModel):
     email: EmailStr
 
 
+MAX_TARGET_USD = 50_000   # no one-way economy fare costs more; anything above is a typo
+
+
+def _check_target(target_usd: float | None) -> None:
+    if target_usd is not None and not (0.5 <= target_usd <= MAX_TARGET_USD):
+        raise HTTPException(400, "That target price doesn't look right. Please check the amount and currency.")
+
+
 def _clean_currency(cur: str | None) -> str:
     cur = (cur or "USD").upper()
     if not CURRENCY_RE.match(cur) or cur not in alerts.rates():
@@ -737,6 +803,7 @@ def create_watch(w: WatchIn, request: Request, background: BackgroundTasks):
         alerts.to_local(w.target_price, currency) if w.target_price is not None else None)
     modes = _clean_modes(w.modes, target_local is not None)
     target_usd = alerts.to_usd(target_local, currency) if target_local is not None else None
+    _check_target(target_usd)
     email = str(w.email).lower() if w.email else None
     send_confirm = False
     if email:
@@ -956,6 +1023,7 @@ def manage_edit(watch_id: int, body: WatchEdit, x_manage_token: str | None = Hea
             values["currency"] = cur
         if body.target is not None:
             values["target_local"], values["target_price"] = body.target, alerts.to_usd(body.target, cur)
+            _check_target(values["target_price"])
         if body.clear_target:
             values["target_local"] = values["target_price"] = None
         if body.modes is not None:

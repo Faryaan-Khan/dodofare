@@ -48,7 +48,7 @@ to **drop**. Set a watch and DodoFare notifies you by email or Telegram when it'
 
 - **Worldwide search**: type any city or airport (autocomplete covers every IATA code). The cheapest
   real fare for each date of the month appears in seconds; routes people search are then refreshed
-  automatically every 15 minutes.
+  automatically (busy and watched routes about every 2 minutes, others every 15).
 - **Book at the source**: every real price links to that exact offer on Aviasales (a metasearch over
   hundreds of airlines and agencies). "Compare" opens the same search on the operating airline's site,
   Google Flights, Skyscanner, Trip.com, Booking.com, Expedia, Kayak, Cheapflights and Momondo. DodoFare
@@ -121,7 +121,7 @@ Developer API docs are available locally with `ENABLE_DOCS=1` (they're off on th
 Limits worth knowing:
 - Prices are **cached from real searches**, not quoted live from airlines, so a fare may have changed
   by the time you click through, and quiet routes or dates can have gaps.
-- "Real-time" here means every 15 minutes. True second-by-second airline pricing is only sold through
+- "Real-time" here means every ~2 minutes for busy and watched routes, 15 for the rest. True second-by-second airline pricing is only sold through
   paid GDS contracts. (Amadeus's free Self-Service API, used in an earlier version, shut down on
   17 July 2026.)
 - Prices are in USD.

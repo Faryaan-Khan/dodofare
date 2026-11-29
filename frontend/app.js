@@ -127,6 +127,61 @@ function providerLinks(o, d, date, link, carrier, cls = "provider") {
   return items.map(([name, color, url]) => `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener${name === "Aviasales" ? " sponsored" : ""}"><i style="background:${color}"></i>${esc(name)}</a>`).join("");
 }
 
+// round trips: the same sites, with the return date filled in
+const RETURN_PROVIDERS = [
+  { name: "Aviasales", color: "#1ea7fd", url: (o, d, a, b, link) => withMarker(safeUrl(link) || `https://www.aviasales.com/search/${o}${dmy(a).d}${dmy(a).m}${d}${dmy(b).d}${dmy(b).m}1`) },
+  { name: "Google Flights", color: "#4285f4", url: (o, d, a, b) => `https://www.google.com/travel/flights?q=${encodeURIComponent(`flights from ${o} to ${d} on ${a} returning ${b}`)}&curr=${state.currency}` },
+  { name: "Skyscanner", color: "#0770e3", url: (o, d, a, b) => `https://www.skyscanner.net/transport/flights/${o.toLowerCase()}/${d.toLowerCase()}/${a.slice(2, 4)}${dmy(a).m}${dmy(a).d}/${b.slice(2, 4)}${dmy(b).m}${dmy(b).d}/?adultsv2=1&currency=${state.currency}` },
+  { name: "Trip.com", color: "#287dfa", url: (o, d, a, b) => `https://www.trip.com/flights/showfarefirst?dcity=${o.toLowerCase()}&acity=${d.toLowerCase()}&ddate=${a}&rdate=${b}&triptype=rt&class=y&quantity=1&curr=${state.currency}` },
+  { name: "Booking.com", color: "#003580", url: (o, d, a, b) => `https://flights.booking.com/flights/${o}.AIRPORT-${d}.AIRPORT/?type=ROUNDTRIP&adults=1&cabinClass=ECONOMY&from=${o}.AIRPORT&to=${d}.AIRPORT&depart=${a}&return=${b}&sort=CHEAPEST` },
+  { name: "Expedia", color: "#fddb32", url: (o, d, a, b) => `https://www.expedia.com/Flights-Search?trip=roundtrip&leg1=from:${o},to:${d},departure:${dmy(a).m}/${dmy(a).d}/${dmy(a).y}TANYT&leg2=from:${d},to:${o},departure:${dmy(b).m}/${dmy(b).d}/${dmy(b).y}TANYT&passengers=adults:1&mode=search` },
+  { name: "Kayak", color: "#ff690f", url: (o, d, a, b) => `https://www.kayak.com/flights/${o}-${d}/${a}/${b}?sort=price_a` },
+  { name: "Cheapflights", color: "#f5c518", url: (o, d, a, b) => `https://www.cheapflights.com/flight-search/${o}-${d}/${a}/${b}?sort=price_a` },
+  { name: "Momondo", color: "#b146c2", url: (o, d, a, b) => `https://www.momondo.com/flight-search/${o}-${d}/${a}/${b}?sort=price_a` },
+];
+function returnProviderLinks(o, d, a, b, link, carrier, cls = "provider") {
+  const items = RETURN_PROVIDERS.map((p) => [p.name, p.color, p.url(o, d, a, b, link)]);
+  if (AIRLINES[carrier]) items.splice(1, 0, [`${AIRLINES[carrier][0]} (airline)`, "#c9a96b", `https://www.${AIRLINES[carrier][1]}`]);
+  return items.map(([name, color, url]) => `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener${name === "Aviasales" ? " sponsored" : ""}"><i style="background:${color}"></i>${esc(name)}</a>`).join("");
+}
+
+/* ================= trip type & date mode ================= */
+state.trip = "oneway"; state.when = "month";
+function setTrip(trip) {
+  state.trip = trip;
+  document.querySelectorAll("[data-trip]").forEach((b) => { b.classList.toggle("on", b.dataset.trip === trip); b.setAttribute("aria-pressed", String(b.dataset.trip === trip)); });
+  $("ret-field").hidden = trip !== "return";
+  for (const id of ["fares", "airlines", "charts"]) if ($(id)) $(id).hidden = trip === "return";
+  $("returns").hidden = trip !== "return";
+  updateDateInputs();
+}
+function setWhen(when) {
+  state.when = when;
+  document.querySelectorAll("[data-when]").forEach((b) => { b.classList.toggle("on", b.dataset.when === when); b.setAttribute("aria-pressed", String(b.dataset.when === when)); });
+  updateDateInputs();
+}
+function updateDateInputs() {
+  const exact = state.when === "date";
+  $("month").hidden = exact; $("date").hidden = !exact; $("ret-month").hidden = exact; $("ret-date").hidden = !exact;
+  $("month").required = !exact; $("date").required = exact;
+  const ret = state.trip === "return";
+  $("ret-month").required = ret && !exact; $("ret-date").required = ret && exact;
+  $("depart-label").textContent = exact ? "Departure date" : "Departure month";
+  $("depart-label").htmlFor = exact ? "date" : "month";
+  $("ret-label").textContent = exact ? "Return date" : "Return month";
+  $("ret-label").htmlFor = exact ? "ret-date" : "ret-month";
+  // keep the two pickers in step so switching modes doesn't lose the user's choice
+  if (exact && !$("date").value && $("month").value) $("date").value = `${$("month").value}-15`;
+  if (!exact && $("date").value) $("month").value = $("date").value.slice(0, 7);
+  if (ret && !$("ret-month").value) $("ret-month").value = $("month").value;
+  if (ret && exact && !$("ret-date").value && $("date").value) {
+    const d = new Date($("date").value + "T00:00:00"); d.setDate(d.getDate() + 7);
+    $("ret-date").value = `${ym(d)}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+}
+document.querySelectorAll("[data-trip]").forEach((b) => b.addEventListener("click", () => { setTrip(b.dataset.trip); if (state.route) runSearch(); }));
+document.querySelectorAll("[data-when]").forEach((b) => b.addEventListener("click", () => { setWhen(b.dataset.when); if (state.route) runSearch(); }));
+
 /* ================= place autocomplete ================= */
 function autocomplete(input) {
   const list = input.parentElement.querySelector(".suggest");
@@ -296,16 +351,25 @@ for (const [id, field] of [["pop-from", "from"], ["pop-to", "to"]]) {
 
 /* ================= search ================= */
 async function runSearch({ silent = false } = {}) {
-  const o = codeOf($("from")), d = codeOf($("to")), month = $("month").value;
+  const o = codeOf($("from")), d = codeOf($("to"));
   if (!o || !d) { toast("Choose a city or airport for both From and To."); return; }
   if (o === d) { toast("Origin and destination must be different."); return; }
+  const exact = state.when === "date";
+  const month = exact ? ($("date").value || "").slice(0, 7) : $("month").value;
+  const date = exact ? $("date").value : null;
+  if (!month) { toast(exact ? "Pick a departure date." : "Pick a departure month."); return; }
   state.route = `${o}-${d}`; state.month = month;
-  history.replaceState(null, "", `?from=${o}&to=${d}&month=${month}`);
+  if (state.trip === "return") return runReturnSearch(o, d, { silent });
+  history.replaceState(null, "", `?from=${o}&to=${d}&${date ? `date=${date}` : `month=${month}`}`);
   if (!silent) ["s-cheapest", "s-typical", "s-call"].forEach((id) => $(id).classList.add("loading"));
   try {
-    const s = await api(`/api/search?origin=${o}&destination=${d}&month=${month}${silent ? "&background=1" : ""}`);
-    const keep = silent && s.fares.some((f) => f.depart === state.selected) ? state.selected : null;
+    const q = date ? `date=${date}` : `month=${month}`;
+    const s = await api(`/api/search?origin=${o}&destination=${d}&${q}${silent ? "&background=1" : ""}`);
+    const wanted = silent ? state.selected : date;
+    const keep = wanted && s.fares.some((f) => f.depart === wanted) ? wanted : null;
+    if (!silent && date && !keep && s.fares.length) toast("No fare cached for that exact day yet: showing the nearest dates that month.");
     state.search = s; state.selected = keep;
+    loadKnownAirlines(state.route);
     if (!$("from").dataset.name || $("from").dataset.name === o) setPlace($("from"), o, s.route.origin_name);
     if (!$("to").dataset.name || $("to").dataset.name === d) setPlace($("to"), d, s.route.dest_name);
     renderSearch();
@@ -321,6 +385,73 @@ async function runSearch({ silent = false } = {}) {
 }
 $("search").addEventListener("submit", (e) => { e.preventDefault(); runSearch(); });
 
+/* ----- return trips ----- */
+async function runReturnSearch(o, d, { silent = false } = {}) {
+  const exact = state.when === "date";
+  const dep = exact ? $("date").value : $("month").value;
+  const ret = exact ? $("ret-date").value : $("ret-month").value;
+  if (!dep || !ret) { toast("Pick both a departure and a return."); return; }
+  if (ret < dep) { toast("The return must be after the departure."); return; }
+  history.replaceState(null, "", `?from=${o}&to=${d}&trip=return&${exact ? "date" : "month"}=${dep}&ret=${ret}`);
+  if (!silent) { ["s-cheapest", "s-typical", "s-call"].forEach((id) => $(id).classList.add("loading")); $("return-body").innerHTML = `<tr><td colspan="6" class="empty">Searching…</td></tr>`; }
+  try {
+    const r = await api(`/api/search-return?origin=${o}&destination=${d}&depart=${dep}&ret=${ret}`);
+    state.ret = r;
+    if (!$("from").dataset.name || $("from").dataset.name === o) setPlace($("from"), o, r.route.origin_name);
+    if (!$("to").dataset.name || $("to").dataset.name === d) setPlace($("to"), d, r.route.dest_name);
+    state.search = { route: r.route, month: dep.slice(0, 7), fares: [], summary: null };
+    renderReturns();
+    if (!silent) showRouteOnGlobe();
+  } catch (e) { toast(e.message); }
+  finally { ["s-cheapest", "s-typical", "s-call"].forEach((id) => $(id).classList.remove("loading")); }
+}
+function renderReturns() {
+  const r = state.ret; if (!r || state.trip !== "return") return;
+  const rt = r.route, best = r.trips[0];
+  $("t-from").textContent = rt.origin_name; $("t-to").textContent = rt.dest_name;
+  $("t-sub").textContent = `${rt.origin} ⇄ ${rt.dest} · return trip · ${r.trips.length} options`;
+  $("s-cheapest").textContent = best ? money(best.price) : "–";
+  $("s-cheapest-date").textContent = best ? `${fmtDate(best.depart)} → ${fmtDate(best.return)} · ${airlineName(best.carrier)}` : "no return fares cached yet";
+  if (best) $("s-cheapest-link").href = withMarker(safeUrl(best.link)) || RETURN_PROVIDERS[0].url(rt.origin, rt.dest, best.depart, best.return); else $("s-cheapest-link").removeAttribute("href");
+  $("s-typical").textContent = r.airlines.length ? String(r.airlines.length) : "–";
+  $("s-typical").nextElementSibling.textContent = "airlines found";
+  $("s-call").textContent = "–"; $("s-call").className = ""; $("s-call-sub").textContent = "forecasts are one-way only";
+  const a = best ? best.depart : (r.depart.length === 10 ? r.depart : `${r.depart}-15`);
+  const b = best ? best.return : (r.return.length === 10 ? r.return : `${r.return}-15`);
+  $("hero-providers").innerHTML = returnProviderLinks(rt.origin, rt.dest, a, b, best?.link, best?.carrier);
+  $("returns-note").textContent = r.trips.length ? `Cheapest of ${r.trips.length} round trips` : "";
+  const stops = (n) => (n === 0 ? "Direct" : n == null ? "–" : `${n} stop${n > 1 ? "s" : ""}`);
+  $("return-body").innerHTML = r.trips.length ? r.trips.map((t) => `<tr>
+      <td>${fmtDay(t.depart)}</td><td>${fmtDay(t.return)}</td>
+      <td><a class="price" href="${esc(withMarker(safeUrl(t.link)) || RETURN_PROVIDERS[0].url(rt.origin, rt.dest, t.depart, t.return))}" target="_blank" rel="noopener sponsored" title="Open this exact trip">${money(t.price)} ↗</a></td>
+      <td>${esc(airlineName(t.carrier))}</td><td>${stops(t.transfers)} / ${stops(t.return_transfers)}</td>
+      <td><details class="book"><summary>Compare ▾</summary><div class="menu">${returnProviderLinks(rt.origin, rt.dest, t.depart, t.return, t.link, t.carrier, "")}</div></details></td></tr>`).join("")
+    : `<tr><td colspan="6" class="empty">No cached round-trip fares for these dates yet. Try nearby dates, or check the booking sites above.</td></tr>`;
+}
+
+/* ----- airlines known to fly the route (schedule data) ----- */
+async function loadKnownAirlines(route) {
+  let list = [];
+  try { list = await api(`/api/route-airlines/${route}`); } catch { list = []; }
+  if (route !== state.route) return;
+  state.known = list;
+  renderKnownAirlines();
+}
+function renderKnownAirlines() {
+  const box = $("known-airlines"), s = state.search;
+  const priced = new Set((s?.airlines || []).map((a) => a.carrier));
+  const list = (state.known || []).filter((k) => AIRLINES[k.carrier] && !priced.has(k.carrier)).slice(0, 24);
+  if (!list.length || !s) { box.hidden = true; return; }
+  const r = s.route, date = state.selected || s.summary?.cheapest?.depart || `${s.month}-15`;
+  box.innerHTML = `<h4>Also flying this route</h4>
+    <p class="muted small">Airlines known to fly ${esc(r.origin)} → ${esc(r.dest)} with no recent cached price. This comes from schedule data, so check with the airline.</p>
+    <div class="known-grid">${list.map((k) => `<div class="known-item"><span><b>${esc(airlineName(k.carrier))}</b>
+      <small>${k.direct ? "Direct" : `1 stop via ${esc(k.via.join(" / "))}`}</small></span>
+      <span><a href="https://www.google.com/travel/flights?q=${encodeURIComponent(`flights from ${r.origin} to ${r.dest} on ${date} ${airlineName(k.carrier)}`)}&curr=${esc(state.currency)}" target="_blank" rel="noopener">Check price ↗</a><br>
+      <a href="https://www.${esc(AIRLINES[k.carrier][1])}" target="_blank" rel="noopener">${esc(AIRLINES[k.carrier][1])} ↗</a></span></div>`).join("")}</div>`;
+  box.hidden = false;
+}
+
 function renderSearch() {
   const s = state.search; if (!s) return;
   const r = s.route;
@@ -332,6 +463,7 @@ function renderSearch() {
   $("s-cheapest-date").textContent = sum ? `${fmtDay(sum.cheapest.depart)} · ${airlineName(sum.cheapest.carrier)}` : "no fares yet";
   if (sum) link.href = aviasalesUrl(r.origin, r.dest, sum.cheapest.depart, sum.cheapest.link); else link.removeAttribute("href");
   $("s-typical").textContent = sum ? money(sum.typical_price) : "–";
+  $("s-typical").nextElementSibling.textContent = "model median";
   $("s-call").textContent = sum ? sum.advice.action : "–";
   $("s-call").className = sum ? sum.advice.action : "";
   $("s-call-sub").textContent = sum ? (sum.advice.action === "WAIT" ? `best ~${fmtDate(sum.advice.best_buy_date)}` : "for the cheapest date") : "";
@@ -374,6 +506,7 @@ function renderAirlines() {
       <td>${fmtDay(a.depart)}</td><td>${a.transfers === 0 ? "Direct" : a.transfers ?? "–"}</td><td>${a.dates} ${a.dates === 1 ? "date" : "dates"}</td>
       <td>${site ? `<a href="https://www.${esc(site[1])}" target="_blank" rel="noopener">${esc(site[1])} ↗</a>` : '<span class="muted">–</span>'}</td></tr>`;
   }).join("") : `<tr><td colspan="6" class="empty">Search a route to compare airlines.</td></tr>`;
+  renderKnownAirlines();
 }
 $("fare-body").addEventListener("click", (e) => {
   if (e.target.closest("details, a")) return;
@@ -505,7 +638,9 @@ async function loadStatus() {
     $("hero-chip").textContent = s.live ? "● Live" : "Demo"; $("hero-chip").className = "chip " + (s.live ? "live" : "");
     $("kpi-routes").textContent = s.routes_live ?? "–";
     $("kpi-fares").textContent = new Intl.NumberFormat(undefined, { notation: "compact" }).format(s.rows_by_source?.travelpayouts || 0);
-    $("s-mae").textContent = s.model_mae ? money(s.model_mae) : "–";
+    const pct = s.model_mape_live ?? s.model_mape;
+    $("s-mae").textContent = pct != null ? `±${(pct * 100).toFixed(1)}%` : "–";
+    $("s-mae").title = s.model_mape_live != null ? "Average miss on real fares the model hadn't seen" : "Average miss on fares the model hadn't seen";
     $("version").textContent = "v" + s.version;
   } catch { $("side-status-title").textContent = "Offline"; }
 }
@@ -580,17 +715,50 @@ function greet() {
 }
 function rerenderAll() { renderSearch(); renderDrops(); renderDeals(); renderForecast(); renderHistory(); loadWatches(); loadStatus(); }
 
+/* Sidebar highlight: a click always wins; scroll-spy only takes over once the user scrolls by hand.
+   Sections that sit side by side (e.g. Predicted drops next to the search card) are only
+   highlighted by clicking, so the wrong item can't light up. */
 const navLinks = [...document.querySelectorAll(".nav a[href^='#']")];
-const spy = new IntersectionObserver((entries) => {
-  entries.forEach((en) => { if (en.isIntersecting) navLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + en.target.id)); });
-}, { rootMargin: "-40% 0px -55% 0px" });
-["top", "search-card", "fares", "drops", "deals", "alerts"].forEach((id) => $(id) && spy.observe($(id)));
+const setActive = (hash) => navLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === hash));
+let clickLock = 0;
+navLinks.forEach((a) => a.addEventListener("click", () => {
+  setActive(a.getAttribute("href"));
+  clickLock = Date.now() + 1200;   // ignore the scroll this click causes
+}));
+const SPY = ["top", "search-card", "fares", "airlines", "returns", "charts", "deals", "alerts"];
+let spyQueued = false;
+window.addEventListener("scroll", () => {
+  if (spyQueued) return;
+  spyQueued = true;
+  requestAnimationFrame(() => {
+    spyQueued = false;
+    if (Date.now() < clickLock) return;
+    if (window.scrollY < 40) { setActive("#top"); return; }
+    let current = null;
+    for (const id of SPY) {
+      const el = $(id);
+      if (!el || el.hidden) continue;
+      if (el.getBoundingClientRect().top <= innerHeight * 0.35) current = id;
+    }
+    const hash = current === "top" ? "#top" : current === "returns" ? "#fares" : current === "airlines" ? "#fares" : `#${current}`;
+    if (current && navLinks.some((a) => a.getAttribute("href") === hash)) setActive(hash);
+  });
+}, { passive: true });
 
 async function init() {
   greet();
   const p = new URLSearchParams(location.search);
-  $("month").value = /^\d{4}-\d{2}$/.test(p.get("month") || "") ? p.get("month") : nextMonth();
-  $("month").min = ym(new Date());
+  const isMonth = (v) => /^\d{4}-\d{2}$/.test(v || ""), isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || "");
+  const today = new Date(), iso = (d) => `${ym(d)}-${String(d.getDate()).padStart(2, "0")}`;
+  $("month").value = isMonth(p.get("month")) ? p.get("month") : isDate(p.get("date")) ? p.get("date").slice(0, 7) : nextMonth();
+  $("month").min = $("ret-month").min = ym(today);
+  $("date").min = $("ret-date").min = iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
+  if (isDate(p.get("date"))) { $("date").value = p.get("date"); setWhen("date"); }
+  if (p.get("trip") === "return") {
+    const r = p.get("ret");
+    if (isDate(r)) $("ret-date").value = r; else if (isMonth(r)) $("ret-month").value = r;
+    setTrip("return");
+  }
   const code = (v, dflt) => (/^[A-Za-z]{3}$/.test(v || "") ? v.toUpperCase() : dflt);
   setPlace($("from"), code(p.get("from"), "KUL"), null);
   setPlace($("to"), code(p.get("to"), "LHR"), null);

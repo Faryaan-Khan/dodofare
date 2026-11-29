@@ -27,8 +27,8 @@
   };
   fetch("/api/status").then((r) => r.json()).then((s) => {
     const vals = {
-      mae: s.model_mae != null ? `$${s.model_mae.toFixed(2)}` : "–",
-      mape: s.model_mape != null ? `${(s.model_mape * 100).toFixed(1)}%` : "–",
+      mae: (s.model_mae_live ?? s.model_mae) != null ? `±$${(s.model_mae_live ?? s.model_mae).toFixed(0)}` : "–",
+      mape: (s.model_mape_live ?? s.model_mape) != null ? `±${((s.model_mape_live ?? s.model_mape) * 100).toFixed(1)}%` : "–",
       fares: new Intl.NumberFormat().format(s.rows_by_source?.travelpayouts || 0),
       routes: s.routes_live ?? "–",
       trained: ago(s.model_trained_at),

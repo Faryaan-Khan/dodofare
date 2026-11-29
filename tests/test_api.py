@@ -294,6 +294,76 @@ def test_email_sender_shows_dodofare(monkeypatch):
     assert notify.sender_address() == "dodofare.app@gmail.com"
 
 
+def test_exact_date_and_return_search(monkeypatch):
+    from app.sources import travelpayouts as tp
+    nxt = (TODAY.replace(day=1) + dt.timedelta(days=32)).replace(day=20)
+    ret = nxt + dt.timedelta(days=7)
+    monkeypatch.setattr(tp, "fetch_return", lambda o, d, a, b, **k: [
+        {"depart": nxt, "return": ret, "price": 410.0, "carrier": "MH", "transfers": 0, "return_transfers": 0, "link": None},
+        {"depart": nxt, "return": ret, "price": 380.0, "carrier": "EK", "transfers": 1, "return_transfers": 1, "link": None},
+        {"depart": nxt, "return": ret, "price": 395.0, "carrier": "EK", "transfers": 1, "return_transfers": 1, "link": None}])
+    with TestClient(app) as c:
+        ingest.fetch_route_month("KUL-NRT", nxt.strftime("%Y-%m"), fetcher=fake_fetch)
+        s = c.get(f"/api/search?origin=KUL&destination=NRT&date={nxt.isoformat()}").json()
+        assert s["date"] == nxt.isoformat() and s["month"] == nxt.strftime("%Y-%m")
+        assert c.get(f"/api/search?origin=KUL&destination=NRT&date={(TODAY - dt.timedelta(days=1)).isoformat()}").status_code == 400
+        r = c.get(f"/api/search-return?origin=KUL&destination=LON&depart={nxt.isoformat()}&ret={ret.isoformat()}").json()
+        assert [t["carrier"] for t in r["trips"]] == ["MH", "EK", "EK"] or r["trips"][0]["price"] <= r["trips"][-1]["price"]
+        assert [a["carrier"] for a in r["airlines"]] == sorted([a["carrier"] for a in r["airlines"]], key=lambda c: {"EK": 0, "MH": 1}[c])
+        # whole months work too; bad formats and backwards trips are refused
+        assert c.get(f"/api/search-return?origin=KUL&destination=LON&depart={nxt:%Y-%m}&ret={ret:%Y-%m}").status_code == 200
+        assert c.get(f"/api/search-return?origin=KUL&destination=LON&depart={ret.isoformat()}&ret={nxt.isoformat()}").status_code == 400
+        assert c.get("/api/search-return?origin=KUL&destination=LON&depart=tomorrow&ret=later").status_code == 400
+
+
+def test_airlines_known_to_fly_a_route(monkeypatch):
+    from app.sources import schedules
+    schedules._cache.update(at=0.0, out=None, city=None)
+    routes = [
+        {"airline_iata": "MH", "departure_airport_iata": "KUL", "arrival_airport_iata": "LHR", "codeshare": False, "transfers": 0},
+        {"airline_iata": "EK", "departure_airport_iata": "KUL", "arrival_airport_iata": "DXB", "codeshare": False, "transfers": 0},
+        {"airline_iata": "EK", "departure_airport_iata": "DXB", "arrival_airport_iata": "LGW", "codeshare": False, "transfers": 0},
+        {"airline_iata": "QR", "departure_airport_iata": "KUL", "arrival_airport_iata": "DOH", "codeshare": False, "transfers": 0},
+        {"airline_iata": "BA", "departure_airport_iata": "DOH", "arrival_airport_iata": "LHR", "codeshare": False, "transfers": 0},
+        {"airline_iata": "XX", "departure_airport_iata": "KUL", "arrival_airport_iata": "LHR", "codeshare": True, "transfers": 0}]
+    airports = [{"code": "LHR", "city_code": "LON"}, {"code": "LGW", "city_code": "LON"},
+                {"code": "KUL", "city_code": "KUL"}, {"code": "DXB", "city_code": "DXB"}, {"code": "DOH", "city_code": "DOH"}]
+    got = schedules.airlines_for("KUL", "LON", fetch_routes=lambda: routes, fetch_airports=lambda: airports)
+    assert {"carrier": "MH", "direct": True, "via": []} in got
+    assert {"carrier": "EK", "direct": False, "via": ["DXB"]} in got
+    assert not any(g["carrier"] in ("QR", "BA", "XX") for g in got)   # different airlines per leg / codeshare excluded
+    monkeypatch.setattr(schedules, "airlines_for", lambda o, d, **k: [{"carrier": "EK", "direct": False, "via": ["DXB"]}])
+    with TestClient(app) as c:
+        assert c.get("/api/route-airlines/KUL-LHR").json()[0]["carrier"] == "EK"
+        assert c.get("/api/route-airlines/bad").status_code == 400
+
+
+def test_target_sanity_and_live_error_metric(monkeypatch):
+    from app import alerts, notify
+    monkeypatch.setattr(alerts, "rates", lambda: RATES)
+    monkeypatch.setattr(notify, "email_enabled", lambda: True)
+    monkeypatch.setattr(notify, "send_email", lambda *a, **k: True)
+    depart = (TODAY + dt.timedelta(days=30)).isoformat()
+    with TestClient(app) as c:
+        for bad in (0, -5):
+            assert c.post("/api/watches", json={"route": "KUL-SIN", "depart": depart, "currency": "MYR", "target": bad,
+                                                "email": "x@example.com"}).status_code == 422
+        assert c.post("/api/watches", json={"route": "KUL-SIN", "depart": depart, "currency": "MYR", "target": 900000,
+                                            "email": "x@example.com"}).status_code == 400   # absurd: ~225,000 USD
+        st = c.get("/api/status").json()
+        assert "model_mape_live" in st and "model_mae_live" in st
+    # with enough real fares, the model reports its error on those alone
+    import pandas as pd
+    from app.model import FareForecaster
+    rows = []
+    for i in range(600):
+        d0 = TODAY - dt.timedelta(days=i % 60)
+        rows.append({"route": "A-B", "observed": d0, "depart": d0 + dt.timedelta(days=20 + i % 90),
+                     "price": 100.0 + (i % 17), "is_sale": False, "live": i % 2 == 0})
+    m = FareForecaster().fit(pd.DataFrame(rows))
+    assert m.mape_live is not None and 0 <= m.mape_live < 1 and m.bases["A-B"] > 0
+
+
 def test_affiliate_marker_exposed_only_when_valid(monkeypatch):
     from app.sources import travelpayouts
     with TestClient(app) as c:

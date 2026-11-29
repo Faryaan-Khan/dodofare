@@ -70,6 +70,7 @@ def send_email(to: str, subject: str, text: str, html_body: str | None = None, u
                 s.starttls(context=ctx)
                 s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"])
                 s.send_message(msg, from_addr=sender, to_addrs=[to])
+        log.info("email sent to %s***: %s", to[:2], subject[:60])   # partial address only, for privacy
         return True
     except Exception as e:
         log.warning("email to %s failed: %s", to, e)

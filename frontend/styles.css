@@ -125,7 +125,7 @@ html.theming *:not(.sun-core):not(.moon-bite):not(.sun-rays), html.theming *::be
 .grid-2 .card { margin-bottom: 0; } .grid-2 { margin-bottom: 18px; }
 
 /* ===== hero search ===== */
-.search-form { display: grid; grid-template-columns: 1fr auto 1fr 150px auto; gap: 10px; align-items: end; }
+.search-form { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: end; }
 .field { display: flex; flex-direction: column; gap: 6px; position: relative; min-width: 0; }
 .field label { font-size: 11px; color: var(--muted); letter-spacing: .04em; }
 input, select { font: inherit; }
@@ -279,7 +279,7 @@ footer p { margin: 6px auto; max-width: 820px; }
   .side-status, .side-foot { display: none; }
   .main { padding: 16px; }
   .search-form { grid-template-columns: 1fr auto 1fr; }
-  .search-form .field:nth-of-type(3), .search-form .btn { grid-column: span 3; }
+  .search-dates { grid-column: 1 / -1; }
   .grid-2, .side-col { grid-template-columns: 1fr; display: grid; }
   .kpi { display: none; }
 }
@@ -461,3 +461,29 @@ details.tg summary { cursor: pointer; color: var(--gold); font-weight: 600; font
 .manage-link { display: inline-block; margin-top: 10px; font-size: 13px; font-weight: 600; }
 @media (max-width: 680px) { .mc-edit, fieldset.modes, .alert-types { grid-template-columns: 1fr; } .mc-stats { grid-template-columns: 1fr 1fr 1fr; } .qr-panel, .tg-box { flex-direction: column; text-align: center; } }
 .linklike { background: none; border: 0; padding: 0; margin-left: 6px; color: var(--gold); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
+
+/* ===== v2.4: search toggles, date fields, return trips, number steppers ===== */
+.search-toggles { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--card-3); border: 1px solid var(--line); }
+.seg button { border: 0; background: transparent; color: var(--text-2); font: 600 12.5px Inter, sans-serif; padding: 7px 14px; border-radius: 8px; cursor: pointer; }
+.seg button.on { background: linear-gradient(180deg, var(--gold-2), var(--gold)); color: var(--gold-ink); }
+.search-form { grid-template-columns: 1fr auto 1fr; }
+.search-dates { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(200px, 1fr) minmax(200px, 1fr) auto; gap: 10px; align-items: end; }
+.search-dates:has(#ret-field[hidden]) { grid-template-columns: minmax(200px, 1fr) auto; }
+.search-dates input[type="month"], .search-dates input[type="date"] { min-width: 200px; }
+.known { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.known h4 { margin: 0 0 4px; font-size: 13px; } .known p { margin: 0 0 10px; }
+.known-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.known-item { display: flex; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 10px; background: var(--card-3); border: 1px solid var(--line); font-size: 13px; }
+.known-item small { color: var(--muted); display: block; }
+.known-item a { white-space: nowrap; font-size: 12px; font-weight: 600; }
+/* number inputs: hide browser spinners, add gold steppers */
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.num-wrap { position: relative; display: block; width: 100%; min-width: 0; }
+.num-wrap input { width: 100%; padding-right: 34px !important; }
+.target-row .num-wrap { flex: 1; }
+.steppers { position: absolute; right: 4px; top: 4px; bottom: 4px; display: flex; flex-direction: column; width: 24px; gap: 2px; }
+.steppers button { flex: 1; border: 1px solid rgba(201,169,107,.35); background: var(--gold-soft); color: var(--gold); font-size: 8px; line-height: 1; border-radius: 5px; cursor: pointer; padding: 0; transition: background .15s, color .15s; }
+.steppers button:hover { background: linear-gradient(180deg, var(--gold-2), var(--gold)); color: var(--gold-ink); }
+@media (max-width: 760px) { .search-dates { grid-template-columns: 1fr; } .search-dates:has(#ret-field[hidden]) { grid-template-columns: 1fr; } }
