@@ -369,6 +369,26 @@ def test_target_sanity_and_live_error_metric(monkeypatch):
     assert ev["n"] == 40 and 0 <= ev["mape"] < 0.5 and ev["naive_mae"] > 0
 
 
+def test_forecast_starts_from_real_price_and_never_trails_no_change_guess():
+    import pandas as pd
+    from app.model import FareForecaster
+    rows = []
+    for i in range(600):
+        d0 = TODAY - dt.timedelta(days=i % 60)
+        rows.append({"route": "A-B", "observed": d0, "depart": d0 + dt.timedelta(days=5 + i % 120),
+                     "price": 80.0 + (i % 40) * 3, "is_sale": False, "live": True})
+    m = FareForecaster().fit(pd.DataFrame(rows))
+    # fares that never change: "no change" is perfect, so the tuned forecast must not do worse
+    flat = pd.DataFrame([{"route": "A-B", "depart": TODAY + dt.timedelta(days=10 + k * 7), "observed": TODAY - dt.timedelta(days=j),
+                          "price": 150.0 + k} for k in range(20) for j in range(8)])
+    ev = m.backtest(flat)
+    assert ev["n"] >= 30 and ev["mae"] <= ev["naive_mae"] + 1e-6
+    # forecasts are anchored to today's real price
+    adv = m.advise("A-B", TODAY + dt.timedelta(days=30), current_price=123.0, today=TODAY)
+    assert adv["curve"][0]["price"] == 123.0 and adv["current_price"] == 123.0
+    assert all(p["price"] > 0 for p in adv["curve"])
+
+
 def test_affiliate_marker_exposed_only_when_valid(monkeypatch):
     from app.sources import travelpayouts
     with TestClient(app) as c:

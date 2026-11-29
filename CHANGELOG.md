@@ -2,6 +2,14 @@
 
 All notable changes to DodoFare (called Skyward up to v2.2.1). Versions follow [semantic versioning](https://semver.org).
 
+## [2.4.1] - 2026-11-30
+
+### Changed
+- **Forecasts start from today's real price.** The model only moves a forecast when it predicts a clear change, and
+  only by as much as its track record on real fares supports (tuned on earlier checks, scored on later ones it never saw).
+  When it can't beat "the price won't change", it falls back to exactly that instead of guessing.
+- **Both numbers shown honestly**: the dashboard and How it works show the forecast's error next to the
+  "price stays the same" guess.
 ## [2.4.0] - 2026-11-30
 
 ### Added

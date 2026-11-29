@@ -7,11 +7,11 @@
 <title>How DodoFare works · Simple guide</title>
 <meta name="description" content="How DodoFare finds real flight prices, predicts when they'll drop, and lets you book on the site you trust.">
 <meta name="color-scheme" content="dark light">
-<script src="/static/theme.js?v=2.4.1"></script>
+<script src="/static/theme.js?v=2.4.1.1"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/styles.css?v=2.4.1">
+<link rel="stylesheet" href="/static/styles.css?v=2.4.1.1">
 </head>
 <body class="how">
 <header class="how-top">
@@ -173,6 +173,7 @@
       <div class="live-stats" id="live-stats" aria-live="polite">
         <div><small>Average forecast miss</small><b data-k="mape">–</b></div>
         <div><small>In money terms</small><b data-k="mae">–</b></div>
+        <div><small>If we just assumed "price stays the same"</small><b data-k="naive">–</b></div>
         <div><small>Real fares on file</small><b data-k="fares">–</b></div>
         <div><small>Routes with live prices</small><b data-k="routes">–</b></div>
         <div><small>Model last updated</small><b data-k="trained">–</b></div>
@@ -204,7 +205,10 @@
       <p>Instead of memorising each route, the model learns how prices move <em>compared with what's normal for that route</em>. That's
         what lets it make a sensible forecast for a route it has only just started watching, anywhere in the world.</p>
       <p>The model is <b>retrained automatically many times a day</b> as new prices arrive, so it keeps adapting to the real market.
-        Its average error above is measured on prices it wasn't trained on.</p>
+        Its average error above is measured on prices it wasn't trained on: we take a real fare, forecast the same flight a few
+        days later, and compare with what it really cost. Next to it is the simplest possible guess, "the price won't change",
+        so you can see whether the model is actually earning its keep. Forecasts always start from today's real price, and the
+        model only moves them when its track record says that helps.</p>
     </details>
 
     <details class="deep">
@@ -271,6 +275,6 @@
   </section>
 </main>
 <footer><p>© 2026 Faryaan Khan · <a href="/">DodoFare</a> · <a href="/static/legal.html">Terms and privacy</a> · <a href="https://github.com/Faryaan-Khan/dodofare" target="_blank" rel="noopener">Source on GitHub</a></p></footer>
-<script src="/static/how.js?v=2.4.1" defer></script>
+<script src="/static/how.js?v=2.4.1.1" defer></script>
 </body>
 </html>

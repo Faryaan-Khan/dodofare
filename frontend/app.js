@@ -641,6 +641,7 @@ async function loadStatus() {
     const fe = s.forecast_eval, pct = fe?.mape ?? s.model_mape_live ?? s.model_mape;
     $("s-mae").textContent = pct != null ? `±${(pct * 100).toFixed(1)}%` : "–";
     $("s-mae").title = fe ? `Forecasting a real fare a few days ahead from its current price: ±${(fe.mape * 100).toFixed(1)}% (~$${fe.mae.toFixed(0)}) over ${fe.n} checks; "price stays the same" misses by ±${(fe.naive_mape * 100).toFixed(1)}%.` : "Average miss on fares the model hadn't seen";
+    $("s-mae-sub").textContent = fe ? `"no change" guess: ±${(fe.naive_mape * 100).toFixed(1)}%` : "average miss";
     $("version").textContent = "v" + s.version;
   } catch { $("side-status-title").textContent = "Offline"; }
 }

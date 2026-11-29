@@ -59,6 +59,8 @@ class FareForecaster:
         self.mae_live: float | None = None    # error on real fares only (the honest number)
         self.mape_live: float | None = None
         self.bases: dict[str, float] = {}
+        self.trust = 1.0      # share of the model's predicted move to follow (tuned in backtest)
+        self.min_move = 0.0   # ignore predicted moves smaller than this (log scale)
 
     # ---- training ----
     def fit(self, df: pd.DataFrame) -> "FareForecaster":
@@ -105,13 +107,40 @@ class FareForecaster:
         base = cur["route"].map(self.bases).fillna(cur["price"]).to_numpy()
         r_now = self.model.predict(featurize(base, cur["depart"], cur["observed"]))
         r_prev = self.model.predict(featurize(base, cur["depart"], before["observed"]))
-        pred = before["price"].to_numpy() * np.exp(r_now - r_prev)
+        move = r_now - r_prev                      # the model's predicted change (log scale)
+        start = before["price"].to_numpy()         # forecasts start from the real price seen
         actual = cur["price"].to_numpy()
-        naive = before["price"].to_numpy()
-        return {"n": int(len(actual)),
-                "mae": float(np.mean(np.abs(pred - actual))), "mape": float(np.mean(np.abs(pred - actual) / actual)),
-                "naive_mae": float(np.mean(np.abs(naive - actual))),
-                "naive_mape": float(np.mean(np.abs(naive - actual) / actual))}
+        # Tune how much of the model's move to trust on the earlier half of the checks,
+        # then report on the later half, which the tuning never saw.
+        seen = pd.to_datetime(cur["observed"]).to_numpy()
+        cut = np.sort(seen)[len(seen) // 2]
+        tune, test = seen < cut, seen >= cut
+        if tune.sum() < 30 or test.sum() < 30:
+            tune = test = np.ones(len(actual), bool)
+        best = (np.inf, 0.0, 0.0)
+        for k in np.linspace(0, 1, 21):
+            for t in (0.0, 0.02, 0.05, 0.1, 0.15):
+                e = np.mean(np.abs(start[tune] * np.exp(self._adjust(move[tune], k, t)) - actual[tune]))
+                if e < best[0] - 1e-9:
+                    best = (e, float(k), float(t))
+        self.trust, self.min_move = best[1], best[2]
+        pred = start[test] * np.exp(self._adjust(move[test], self.trust, self.min_move))
+        a, naive = actual[test], start[test]
+        return {"n": int(len(a)),
+                "mae": float(np.mean(np.abs(pred - a))), "mape": float(np.mean(np.abs(pred - a) / a)),
+                "naive_mae": float(np.mean(np.abs(naive - a))),
+                "naive_mape": float(np.mean(np.abs(naive - a) / a))}
+
+    @staticmethod
+    def _adjust(move: np.ndarray, trust: float, min_move: float) -> np.ndarray:
+        """Only follow the model when it predicts a clear move, and only by the trusted share."""
+        move = np.asarray(move, dtype=float)
+        return np.where(np.abs(move) >= min_move, trust * move, 0.0)
+
+    def _anchor(self, rel: np.ndarray) -> np.ndarray:
+        """Relative change from the first day, after applying the trust learned in backtest()."""
+        trust, min_move = getattr(self, "trust", 1.0), getattr(self, "min_move", 0.0)
+        return self._adjust(rel - rel[0], trust, min_move)
 
     # ---- prediction ----
     def base(self, route: str, fallback: float | None = None) -> float | None:
@@ -142,9 +171,11 @@ class FareForecaster:
             raise ValueError(f"No price data for {route} yet")
         days = max(1, (depart - today).days)
         buy_days = [today + dt.timedelta(days=i) for i in range(days)]
-        curve = self.predict(base, depart, buy_days)
+        model_curve = self.predict(base, depart, buy_days)
+        now = float(current_price if current_price is not None else model_curve[0])
+        # start from today's price and follow the model's predicted moves only as far as it has earned
+        curve = now * np.exp(self._anchor(np.log(model_curve / base)))
         best_i = int(np.argmin(curve))
-        now = float(current_price if current_price is not None else curve[0])
         expected_low = float(curve[best_i])
         saving = now - expected_low
         band = self.mae or 0.0
@@ -184,7 +215,7 @@ class FareForecaster:
         frame = pd.DataFrame({"k": owner, "rel": rel, "day": observed})
         out = []
         for k, g in frame.groupby("k", sort=True):
-            first = g["rel"].iloc[0]
-            j = int(np.argmin(g["rel"].to_numpy()))
-            out.append((float(1 - np.exp(g["rel"].iloc[j] - first)), g["day"].iloc[j]))
+            adj = self._anchor(g["rel"].to_numpy())
+            j = int(np.argmin(adj))
+            out.append((float(1 - np.exp(adj[j])), g["day"].iloc[j]))
         return out

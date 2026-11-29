@@ -29,6 +29,7 @@
     const vals = {
       mae: (s.forecast_eval?.mae ?? s.model_mae_live ?? s.model_mae) != null ? `±$${(s.forecast_eval?.mae ?? s.model_mae_live ?? s.model_mae).toFixed(0)}` : "–",
       mape: (s.forecast_eval?.mape ?? s.model_mape_live ?? s.model_mape) != null ? `±${((s.forecast_eval?.mape ?? s.model_mape_live ?? s.model_mape) * 100).toFixed(1)}%` : "–",
+      naive: s.forecast_eval ? `±${(s.forecast_eval.naive_mape * 100).toFixed(1)}% (±$${s.forecast_eval.naive_mae.toFixed(0)})` : "–",
       fares: new Intl.NumberFormat().format(s.rows_by_source?.travelpayouts || 0),
       routes: s.routes_live ?? "–",
       trained: ago(s.model_trained_at),
