@@ -1,6 +1,28 @@
 # Changelog
 
-All notable changes to Skyward. Versions follow [semantic versioning](https://semver.org).
+All notable changes to DodoFare (called Skyward up to v2.2.1). Versions follow [semantic versioning](https://semver.org).
+
+## [2.3.0] - 2026-11-30
+
+### Added
+- **Manage my alerts, no sign-in**: enter your email at `/manage` to get a private, expiring link (24 h; 7 days
+  when included in alert emails) that lists all of that address's alerts on any device or browser, where you
+  can edit the target and currency, change alert types, pause or delete. Opening the link also confirms the
+  address. Only a hash of each link token is stored, and the token travels in the URL fragment so it never
+  reaches server logs. Requests always get the same answer, so they can't reveal whether an address has alerts.
+- **Alert types per watch**: target price; ML "best time to buy" (sent once, when the model says prices only
+  rise from here); "lowest price so far" since you started watching; weekly summary. The existing anti-spam
+  limits apply per type (1 event alert per watch per day, repeats only after a further 5% drop, 8 per watch,
+  5 emails per address per day; weekly summaries at most once a week).
+- **Your currency, everywhere**: the target is stored in the currency you chose (RM1,000 stays RM1,000 instead
+  of showing as 243 USD) and alert emails, Telegram messages and the manage page all use it.
+- **Easier Telegram linking**: a QR code of the bot link on the site (scan with your phone), and a
+  "Connect Telegram" button in the confirmation email.
+
+### Changed
+- **Rebrand: Skyward is now DodoFare** across the site, emails, Telegram bot replies and docs.
+- Emails show "DodoFare" as the sender name; the SMTP envelope uses the bare address so relays such as
+  Brevo accept it (an `SMTP_FROM` given as `Name <address>` is also handled).
 
 ## [2.2.0] - 2026-11-28
 

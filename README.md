@@ -1,8 +1,10 @@
 <div align="center">
 
-# ✈ Skyward
+# ✈ DodoFare
 
 **Live flight prices, ML fare forecasts and price alerts: know when to book.**
+
+<sub>Formerly Skyward. The repository and live-site addresses keep the old name so existing links keep working.</sub>
 
 [![Live demo](https://img.shields.io/badge/live%20demo-skyward--tv5y.onrender.com-2ecc8f?style=flat-square)](https://skyward-tv5y.onrender.com)
 [![CI](https://img.shields.io/github/actions/workflow/status/Faryaan-Khan/skyward/ci.yml?branch=main&label=tests&style=flat-square)](https://github.com/Faryaan-Khan/skyward/actions/workflows/ci.yml)
@@ -15,10 +17,10 @@
 
 [**Open the live site →**](https://skyward-tv5y.onrender.com) &nbsp;·&nbsp; [Releases](https://github.com/Faryaan-Khan/skyward/releases) &nbsp;·&nbsp; [Security](SECURITY.md)
 
-<img src="docs/screenshot.png" alt="Skyward dashboard at night: flight search, great-circle route on a globe, predicted price drops" width="820">
+<img src="docs/screenshot.png" alt="DodoFare dashboard at night: flight search, great-circle route on a globe, predicted price drops" width="820">
 
 <details><summary>Day mode</summary>
-<img src="docs/screenshot-light.png" alt="Skyward dashboard in day mode" width="820">
+<img src="docs/screenshot-light.png" alt="DodoFare dashboard in day mode" width="820">
 </details>
 
 </div>
@@ -27,7 +29,7 @@ Search flights between any two cities in the world, see live fares in your own c
 big booking sites in one click, and let machine learning tell you *when* to book. A gradient-boosted
 model predicts what a fare will cost on every day between now and departure, so you get a clear
 **BUY / WAIT** call, the expected lowest price and the best day to buy, and a feed of fares it expects
-to **drop**. Set a watch and Skyward notifies you by email or Telegram when it's time.
+to **drop**. Set a watch and DodoFare notifies you by email or Telegram when it's time.
 
 > The live site runs on Render's free plan. A [cron-job.org](https://cron-job.org) job pings it every
 > 10 minutes so it stays awake and keeps refreshing prices; GitHub Actions also pings it as a backup.
@@ -49,11 +51,11 @@ to **drop**. Set a watch and Skyward notifies you by email or Telegram when it's
   automatically every 15 minutes.
 - **Book at the source**: every real price links to that exact offer on Aviasales (a metasearch over
   hundreds of airlines and agencies). "Compare" opens the same search on the operating airline's site,
-  Google Flights, Skyscanner, Trip.com, Booking.com, Expedia, Kayak, Cheapflights and Momondo. Skyward
+  Google Flights, Skyscanner, Trip.com, Booking.com, Expedia, Kayak, Cheapflights and Momondo. DodoFare
   never takes payments.
 - **Interactive 3D earth**: NASA imagery (city lights at night), drag to spin, zoom, and tap any of
   ~3,700 airports to fly from or to it.
-- **Popular this week**: recomputed weekly from Skyward searches plus worldwide demand from 15 hubs.
+- **Popular this week**: recomputed weekly from DodoFare searches plus worldwide demand from 15 hubs.
 - **Compare airlines**: every airline found on the route (cheapest and direct flights), each with its exact
   fare and the airline's own website; 180+ airlines in the directory.
 - **Fast live prices**: active routes refresh about every 2 minutes; the page re-checks every minute.
@@ -64,17 +66,23 @@ to **drop**. Set a watch and Skyward notifies you by email or Telegram when it's
 - **Buy-or-wait advice**: sweeps every possible purchase day and reports the expected low, the best
   buy date and the model's error band (MAE on a held-out split).
 - **Deals**: real fares more than 15% under the model's expected price for that route and date.
-- **Price alerts that don't spam**: email (double opt-in) or Telegram (one tap). Alerts fire only on
-  real, buyable prices, at most once a day per trip, only after a further 5% drop, 8 per trip max,
-  with one-click unsubscribe. Alerts are private to the browser that created them.
+- **Price alerts that don't spam**: email (double opt-in) or Telegram (scan a QR code, or tap the
+  "Connect Telegram" button in the confirmation email on your phone). Choose what to hear about:
+  your **target price**, the ML **best time to buy**, the **lowest price so far**, or a **weekly summary**.
+  Targets are stored in your own currency (RM1,000 stays RM1,000) and every message uses it. Alerts fire
+  only on real, buyable prices: at most once a day per trip, a repeat only after a further 5% drop,
+  8 per trip, 5 emails per address per day, with one-click unsubscribe.
+- **Manage my alerts, no sign-in**: enter your email at [`/manage`](https://skyward-tv5y.onrender.com/manage)
+  to get a private 24-hour link (also included in every alert email) to edit, pause or delete all your
+  alerts on any device.
 - **Luxury dashboard**: dark charcoal and gold, plus a soft day mode (the sun/moon toggle morphs and
   the page cross-fades). Works on phones.
 - **Secure by default**: see [SECURITY.md](SECURITY.md).
 
 ### Setting up alerts (owner)
-- **Email**: create a Gmail account for the app (e.g. skyward.alerts@gmail.com), turn on 2-Step
-  Verification, create an *App password*, then in Render set `SMTP_USER` (the address) and
-  `SMTP_PASSWORD` (the app password). `SMTP_HOST`/`SMTP_PORT` default to Gmail.
+- **Email**: any SMTP relay works. Production uses Brevo (`SMTP_HOST=smtp-relay.brevo.com`,
+  `SMTP_PORT=2525`, `SMTP_USER`/`SMTP_PASSWORD` from Brevo, `SMTP_FROM` = a verified sender address).
+  Messages show "DodoFare" as the sender name automatically.
 - **Telegram**: message @BotFather → `/newbot` → copy the token into Render as `TELEGRAM_BOT_TOKEN`.
   The webhook registers itself on the next deploy.
 
@@ -153,7 +161,7 @@ cd backend
 # open http://localhost:8000
 ```
 
-With no `DATABASE_URL`, Skyward uses a local SQLite file and synthetic data. To pull real prices
+With no `DATABASE_URL`, DodoFare uses a local SQLite file and synthetic data. To pull real prices
 locally, set `TRAVELPAYOUTS_TOKEN` and run `python -m app.ingest` from `backend/`.
 
 Run the tests:
@@ -243,7 +251,7 @@ Releases follow [semantic versioning](https://semver.org) and are listed on the
 
 Copyright (c) 2026 Faryaan Khan.
 
-Skyward is **source-available** under the [PolyForm Noncommercial License 1.0.0](LICENSE). You're welcome
+DodoFare is **source-available** under the [PolyForm Noncommercial License 1.0.0](LICENSE). You're welcome
 to read the code, learn from it, and run or modify it for personal, educational or other non-commercial
 purposes, as long as you keep the copyright notice. **Commercial use is not permitted** without a separate
 written licence; open an issue if you're interested.

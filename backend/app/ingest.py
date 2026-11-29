@@ -201,14 +201,14 @@ def register_search(route: str) -> None:
         c.execute(insert(db.search_events), {"route": route, "at": now})
 
 
-# ---- weekly popular routes: what Skyward users search + what the world flies ----
+# ---- weekly popular routes: what DodoFare users search + what the world flies ----
 HUBS = ["KUL", "SIN", "BKK", "HKG", "TYO", "SEL", "DXB", "LON", "PAR", "NYC", "LAX", "SYD", "IST", "DEL", "JKT"]
 POPULAR_SIZE = 12
 POPULAR_JOB = "popular-v2"   # bump to force a recompute after changing the ranking rules
 
 
 def compute_popular(directions=None) -> list[dict]:
-    """Rank routes for the coming week. Score = 2 x Skyward searches in the last 7 days
+    """Rank routes for the coming week. Score = 2 x DodoFare searches in the last 7 days
     + worldwide popularity (top destinations from 15 global hubs, by Aviasales search volume)."""
     directions = directions or travelpayouts.popular_directions
     now = _utcnow()
@@ -227,10 +227,10 @@ def compute_popular(directions=None) -> list[dict]:
                 continue
             for i, dest in enumerate(dests):
                 worldwide[f"{hub}-{dest}"] = 8 - i
-    log.info("popular: %d worldwide routes, %d routes searched on Skyward this week", len(worldwide), len(users))
+    log.info("popular: %d worldwide routes, %d routes searched on DodoFare this week", len(worldwide), len(users))
     scores = {code: 2 * users.get(code, 0) + worldwide.get(code, 0) for code in set(users) | set(worldwide)}
     # Variety: Aviasales demand leans towards a few destinations (e.g. Moscow), so keep at most one route
-    # per destination and two per origin; Skyward users' own searches are never filtered out.
+    # per destination and two per origin; DodoFare users' own searches are never filtered out.
     top, per_dest, per_origin = [], {}, {}
     for code, s in sorted(scores.items(), key=lambda kv: (-kv[1], kv[0])):
         o, d = code.split("-")
@@ -346,103 +346,11 @@ def retrain() -> FareForecaster:
     return model
 
 
-# ---- price alerts: real prices only, opted-in channels only, no spam ----
-MAX_ALERTS_PER_WATCH = 8          # a watch goes quiet after this many alerts
-MAX_EMAILS_PER_ADDRESS_PER_DAY = 5
-DEAL_THRESHOLD = 0.90             # without a target, alert only when a fare is >= 10% under typical
-REPEAT_DROP = 0.95                # a repeat alert needs a further >= 5% fall vs the last alert
-
-
-def _alert_text(w: dict, price: float, adv: dict, kind: str, link: str | None) -> tuple[str, str, str]:
-    route = f"{w['route'][:3]} → {w['route'][4:]}"
-    why = (f"It's at or below your target of {w['target_price']:.0f} USD." if kind == "target"
-           else f"That's {100 * (1 - price / adv['typical_price']):.0f}% below the usual price for this route.")
-    subject = f"✈ {route} on {w['depart']:%d %b}: now {price:.0f} USD"
-    text = (f"{route} on {w['depart']:%a %d %b %Y} is now {price:.0f} USD. {why} "
-            f"Model call: {adv['action']}. {adv['reason']}")
-    return subject, text, link or f"{notify.public_url()}/?from={w['route'][:3]}&to={w['route'][4:]}&month={w['depart']:%Y-%m}"
-
-
-def deliver_alert(w: dict, price: float, adv: dict, kind: str, link: str | None) -> list[str]:
-    """Send one alert on every channel the user confirmed. Returns the channels used."""
-    from . import security
-    subject, text, book = _alert_text(w, price, adv, kind, link)
-    unsub = f"{notify.public_url()}/api/watches/unsubscribe?w={w['id']}&s={security.sign('unsub', w['id'])}"
-    sent = []
-    if w.get("email") and w.get("email_verified"):
-        esc = html_escape
-        body = notify.email_html(subject, [esc(text)], ("View & book this flight", book),
-                                 f'You get this because you set a price alert on Skyward. '
-                                 f'<a href="{esc(unsub)}" style="color:#8c6d3a">Stop these alerts</a>.')
-        if notify.send_email(w["email"], subject, f"{text}\n\nBook: {book}\n\nStop these alerts: {unsub}", body, unsub):
-            sent.append("email")
-    if w.get("telegram_chat_id"):
-        if notify.send_telegram(w["telegram_chat_id"], f"<b>{html_escape(subject)}</b>\n{html_escape(text)}",
-                                [("View & book", book), ("Stop this alert", unsub)]):
-            sent.append("telegram")
-    return sent
-
+# ---- price alerts live in alerts.py (currency, alert types, anti-spam, delivery) ----
 
 def check_watches(model: FareForecaster, today: dt.date | None = None, deliver=None) -> list[dict]:
-    """Evaluate every watch against the latest REAL price and alert without spamming:
-    * only channels the user confirmed (verified email / connected Telegram)
-    * at most one alert per watch per 24 h, and at most 8 per watch overall
-    * a repeat alert needs the price to fall at least 5% further than the last alert
-    * at most 5 emails per address per day across all their watches
-    """
-    deliver = deliver or deliver_alert
-    today = today or dt.date.today()
-    now = _utcnow()
-    cooldown = now - dt.timedelta(hours=ALERT_COOLDOWN_HOURS)
-    fired = []
-    W = db.watches.c
-    with db.connect() as c:
-        c.execute(delete(db.watches).where(W.depart <= today))  # trips in the past: clean up
-        sent_today: dict[str, int] = dict(c.execute(
-            select(W.email, func.count()).select_from(db.alerts.join(db.watches, db.alerts.c.watch_id == W.id))
-            .where(and_(db.alerts.c.created >= now - dt.timedelta(days=1), W.email.is_not(None)))
-            .group_by(W.email)).all())
-        watches = db.rows(c.execute(select(db.watches)))
-    for w in watches:
-        if not ((w["email"] and w["email_verified"]) or w["telegram_chat_id"]):
-            continue
-        if w["alert_count"] >= MAX_ALERTS_PER_WATCH or (w["last_alert_at"] and w["last_alert_at"] > cooldown):
-            continue
-        with db.connect() as c:
-            fare = latest_live_fare(c, w["route"], w["depart"])
-        if not fare:
-            continue  # never alert on a model guess, only on a price you can actually buy
-        price = fare["price"]
-        try:
-            adv = model.advise(w["route"], w["depart"], price, today=today)
-        except ValueError:
-            continue
-        if w["last_alert_price"] and price > w["last_alert_price"] * REPEAT_DROP:
-            continue
-        if w["target_price"] and price <= w["target_price"]:
-            kind = "target"
-        elif not w["target_price"] and price <= adv["typical_price"] * DEAL_THRESHOLD and adv["action"] == "BUY":
-            kind = "deal"
-        else:
-            continue
-        if w["email"] and sent_today.get(w["email"], 0) >= MAX_EMAILS_PER_ADDRESS_PER_DAY:
-            continue
-        link = travelpayouts.with_marker(fare.get("link"))
-        channels = deliver(w, price, adv, kind, link)
-        subject, text, _ = _alert_text(w, price, adv, kind, link)
-        with db.connect() as c:
-            c.execute(insert(db.alerts), {"watch_id": w["id"], "kind": kind, "message": text[:1000]})
-            c.execute(update(db.watches).where(W.id == w["id"]).values(
-                last_alert_price=price, last_alert_at=now, alert_count=W.alert_count + 1))
-        if w["email"]:
-            sent_today[w["email"]] = sent_today.get(w["email"], 0) + 1
-        fired.append({"watch_id": w["id"], "kind": kind, "message": text, "channels": channels})
-    return fired
-
-
-def html_escape(s: str) -> str:
-    import html
-    return html.escape(str(s), quote=True)
+    from . import alerts
+    return alerts.check_watches(model, today=today, deliver_fn=deliver)
 
 
 def latest_live_fare(conn, route: str, depart: dt.date) -> dict | None:

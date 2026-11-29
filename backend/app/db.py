@@ -29,7 +29,7 @@ def _url() -> str:
             if url.startswith(prefix):
                 return "postgresql+psycopg://" + url[len(prefix):]
         return url
-    return "sqlite:///" + os.getenv("SKYWARD_DB", _DEFAULT_SQLITE)
+    return "sqlite:///" + os.getenv("DODOFARE_DB", _DEFAULT_SQLITE)
 
 
 metadata = MetaData()
@@ -67,6 +67,23 @@ watches = Table(
     Column("last_alert_price", Float),
     Column("last_alert_at", DateTime),                   # naive UTC
     Column("alert_count", Integer, nullable=False, server_default="0"),
+    # v2.3: the user's own currency, alert types, pause, and per-type bookkeeping
+    Column("currency", String(3), nullable=False, server_default="USD"),
+    Column("target_local", Float),                       # target in `currency`
+    Column("modes", String(64), nullable=False, server_default="target"),  # comma list
+    Column("paused", Boolean, nullable=False, server_default="0"),
+    Column("baseline_price", Float),                     # USD, first real price seen
+    Column("lowest_seen", Float),                        # USD, lowest real price since watching
+    Column("best_time_sent", Boolean, nullable=False, server_default="0"),
+    Column("last_weekly_at", DateTime),                  # naive UTC
+)
+
+manage_tokens = Table(  # "Manage my alerts" magic links: random token, only its hash is stored
+    "manage_tokens", metadata,
+    Column("token_hash", String(64), primary_key=True),
+    Column("email", String(255), nullable=False, index=True),
+    Column("created", DateTime, nullable=False),         # naive UTC
+    Column("expires", DateTime, nullable=False),         # naive UTC
 )
 
 alerts = Table(
@@ -122,7 +139,7 @@ search_events = Table(  # one row per search, for weekly popularity (pruned afte
     Column("at", DateTime, nullable=False, index=True),  # naive UTC
 )
 
-popular = Table(  # recomputed weekly: Skyward users' searches + worldwide demand
+popular = Table(  # recomputed weekly: DodoFare users' searches + worldwide demand
     "popular", metadata,
     Column("code", String(16), primary_key=True),
     Column("rank", Integer, nullable=False),
@@ -204,6 +221,8 @@ def migrate() -> None:
                     default = col.server_default.arg
                     if isinstance(col.type, Boolean):  # Postgres wants TRUE/FALSE, SQLite accepts both
                         default = "TRUE" if str(default) in ("1", "true") else "FALSE"
+                    elif isinstance(col.type, String):
+                        default = "'" + str(default).replace("'", "''") + "'"
                     ddl += f" DEFAULT {default}"
                     if not col.nullable:
                         ddl += " NOT NULL"

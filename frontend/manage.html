@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Faryaan Khan. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Manage my alerts · DodoFare</title>
+<meta name="color-scheme" content="dark light">
+<script src="/static/theme.js?v=2.3.0"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/styles.css?v=2.3.0">
+</head>
+<body class="how">
+<header class="how-top">
+  <a class="brand inline" href="/" aria-label="DodoFare home">
+    <svg class="wings" viewBox="0 0 64 24" aria-hidden="true">
+      <path d="M32 14c-4-6-14-9-30-9 7 2 12 4 15 7-5-1-9-1-13 0 6 1 11 3 15 6-3 0-6 1-8 2 6 0 12-1 21-6z"/>
+      <path d="M32 14c4-6 14-9 30-9-7 2-12 4-15 7 5-1 9-1 13 0-6 1-11 3-15 6 3 0 6 1 8 2-6 0-12-1-21-6z"/>
+    </svg>
+    <span class="wordmark">DODOFARE</span>
+  </a>
+  <nav class="how-nav"><a href="/">← Back to search</a></nav>
+</header>
+
+<main class="how-main manage">
+  <!-- no link yet: ask for one -->
+  <section class="how-card manage-ask" id="ask" hidden>
+    <p class="eyebrow">Manage my alerts</p>
+    <h1>See and change your price alerts</h1>
+    <p class="muted">No account needed. Enter the email you used for your alerts and we'll send you a private link
+      that works for 24 hours, on any phone or computer.</p>
+    <form id="ask-form" class="ask-form">
+      <input id="ask-email" type="email" required maxlength="255" placeholder="you@example.com" autocomplete="email" aria-label="Email">
+      <button class="btn gold" type="submit">Email me a link</button>
+    </form>
+    <p class="muted small" id="ask-msg" role="status"></p>
+  </section>
+
+  <!-- with a link: the list -->
+  <section id="list-wrap" hidden>
+    <div class="manage-head">
+      <div><p class="eyebrow">Manage my alerts</p><h1>Your price alerts</h1>
+        <p class="muted" id="who"></p></div>
+    </div>
+    <div id="list" class="manage-list"></div>
+  </section>
+
+  <section class="how-card" id="expired" hidden>
+    <p class="eyebrow">Link expired</p>
+    <h1>This link has expired</h1>
+    <p class="muted">For your privacy, links only work for a limited time. Ask for a fresh one; it takes a few seconds.</p>
+    <a class="btn gold" href="/manage">Get a new link</a>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/static/manage.js?v=2.3.0" defer></script>
+</body>
+</html>

@@ -4,28 +4,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Skyward · Worldwide flight prices & forecasts</title>
+<title>DodoFare · Worldwide flight prices & forecasts</title>
 <meta name="description" content="Search flights worldwide, see live prices in your currency, compare booking sites, and let machine learning tell you when prices will drop.">
 <meta name="color-scheme" content="dark light">
-<script src="/static/theme.js?v=2.2.0"></script>
+<script src="/static/theme.js?v=2.3.0"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha256-dEAdc43T4D7l37O2hBIQ/ixOrYqWDEARykugt4qf2PM=" crossorigin="anonymous" defer></script>
-<link rel="stylesheet" href="/static/styles.css?v=2.2.1">
+<link rel="stylesheet" href="/static/styles.css?v=2.3.0">
 </head>
 <body>
 <div class="app">
 
   <!-- ===== Sidebar ===== -->
   <aside class="sidebar">
-    <a class="brand" href="#top" aria-label="Skyward home">
+    <a class="brand" href="#top" aria-label="DodoFare home">
       <svg class="wings" viewBox="0 0 64 24" aria-hidden="true">
         <path d="M32 14c-4-6-14-9-30-9 7 2 12 4 15 7-5-1-9-1-13 0 6 1 11 3 15 6-3 0-6 1-8 2 6 0 12-1 21-6z"/>
         <path d="M32 14c4-6 14-9 30-9-7 2-12 4-15 7 5-1 9-1 13 0-6 1-11 3-15 6 3 0 6 1 8 2-6 0-12-1-21-6z"/>
       </svg>
-      <span class="wordmark">SKYWARD</span>
+      <span class="wordmark">DODOFARE</span>
       <span class="tagline">FLIGHT INTELLIGENCE</span>
     </a>
     <nav class="nav">
@@ -191,15 +191,29 @@
       </div>
       <div class="card" id="alerts">
         <div class="card-head"><span class="eyebrow">Price alerts</span><span class="muted small">private to this browser</span></div>
-        <p class="muted small" id="alert-how">We check real prices every 15 minutes and message you only when your trip gets cheaper:
+        <p class="muted small" id="alert-how">We check real prices around the clock and only message you when it matters:
           at most once a day per trip, never for a guess. Every message has a one-tap stop link.</p>
         <form id="watch" class="watch-form">
           <div class="field"><label for="w-date">Departure</label><input id="w-date" type="date" required></div>
-          <div class="field"><label for="w-target">Target price <span id="w-cur"></span></label><input id="w-target" type="number" step="1" min="0" placeholder="optional: any good deal"></div>
+          <div class="field"><label for="w-target">Target price <span id="w-cur"></span></label><input id="w-target" type="number" step="1" min="1" placeholder="e.g. 1000"></div>
+          <fieldset class="alert-types"><legend>Tell me when…</legend>
+            <label class="check"><input type="checkbox" name="w-mode" value="target" checked> <span>It drops to my target price</span></label>
+            <label class="check"><input type="checkbox" name="w-mode" value="best_time"> <span>It's the best time to buy (ML)</span></label>
+            <label class="check"><input type="checkbox" name="w-mode" value="lowest"> <span>It hits its lowest price so far</span></label>
+            <label class="check"><input type="checkbox" name="w-mode" value="weekly"> <span>Send me a weekly summary</span></label>
+          </fieldset>
           <div class="field" id="w-email-field"><label for="w-email">Email</label><input id="w-email" type="email" maxlength="255" placeholder="you@example.com" autocomplete="email"></div>
           <label class="check" id="w-tg-field"><input id="w-tg" type="checkbox"> <span>Also message me on Telegram</span></label>
           <button class="btn gold" type="submit">Watch this trip</button>
         </form>
+        <div class="qr-panel" id="qr-panel" hidden>
+          <img id="qr-img" alt="QR code to connect Telegram" width="150" height="150">
+          <div><b>Connect Telegram</b>
+            <p class="muted small">Scan this with your phone's camera, then press <b>Start</b> in Telegram. No Telegram on this computer? That's fine:
+              the link is also in your confirmation email.</p>
+            <a id="qr-open" class="btn ghost sm" target="_blank" rel="noopener">Open Telegram on this device ↗</a></div>
+        </div>
+        <a class="manage-link" href="/manage">Manage my alerts by email (any device) →</a>
         <ul class="flight-list compact" id="watch-list"></ul>
         <ul class="flight-list compact" id="alert-list"></ul>
       </div>
@@ -210,15 +224,15 @@
         prices are cached from real searches in the last ~48 hours and refreshed every 15 minutes.
         Booking links open each site's own search, and the final price is set there. Rates by <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">ExchangeRate-API</a>.
         Earth imagery: NASA. Forecasts are estimates, not guarantees.</p>
-      <p>Some Aviasales links are affiliate links: Skyward may earn a commission if you book, at no extra cost to you.
-        Airline and booking-site names are trademarks of their owners; Skyward is not affiliated with them.</p>
+      <p>Some Aviasales links are affiliate links: DodoFare may earn a commission if you book, at no extra cost to you.
+        Airline and booking-site names are trademarks of their owners; DodoFare is not affiliated with them.</p>
       <p>© 2026 Faryaan Khan · <a href="/static/legal.html">Terms and privacy</a> ·
         <a href="https://github.com/Faryaan-Khan/skyward" target="_blank" rel="noopener">View source on GitHub</a></p>
     </footer>
   </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/static/airlines.js?v=2.2.1" defer></script>
-<script src="/static/app.js?v=2.2.0" defer></script>
+<script src="/static/airlines.js?v=2.3.0" defer></script>
+<script src="/static/app.js?v=2.3.0" defer></script>
 </body>
 </html>

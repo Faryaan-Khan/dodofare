@@ -4,23 +4,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How Skyward works · Simple guide</title>
-<meta name="description" content="How Skyward finds real flight prices, predicts when they'll drop, and lets you book on the site you trust.">
+<title>How DodoFare works · Simple guide</title>
+<meta name="description" content="How DodoFare finds real flight prices, predicts when they'll drop, and lets you book on the site you trust.">
 <meta name="color-scheme" content="dark light">
-<script src="/static/theme.js?v=2.2.0"></script>
+<script src="/static/theme.js?v=2.3.0"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/styles.css?v=2.2.1">
+<link rel="stylesheet" href="/static/styles.css?v=2.3.0">
 </head>
 <body class="how">
 <header class="how-top">
-  <a class="brand inline" href="/" aria-label="Skyward home">
+  <a class="brand inline" href="/" aria-label="DodoFare home">
     <svg class="wings" viewBox="0 0 64 24" aria-hidden="true">
       <path d="M32 14c-4-6-14-9-30-9 7 2 12 4 15 7-5-1-9-1-13 0 6 1 11 3 15 6-3 0-6 1-8 2 6 0 12-1 21-6z"/>
       <path d="M32 14c4-6 14-9 30-9-7 2-12 4-15 7 5-1 9-1 13 0-6 1-11 3-15 6 3 0 6 1 8 2-6 0-12-1-21-6z"/>
     </svg>
-    <span class="wordmark">SKYWARD</span>
+    <span class="wordmark">DODOFARE</span>
   </a>
   <nav class="how-nav">
     <a href="/">← Back to dashboard</a>
@@ -44,7 +44,7 @@
   <section class="how-hero">
     <p class="eyebrow">How it works</p>
     <h1>Find the flight. Know when to book.<br><em>Book where you trust.</em></h1>
-    <p class="lead">Skyward watches real flight prices around the world, uses machine learning to tell you if they're likely to
+    <p class="lead">DodoFare watches real flight prices around the world, uses machine learning to tell you if they're likely to
       drop, and sends you straight to the airline or booking site to buy. It never sells tickets or takes your payment.</p>
     <svg class="hero-flight" viewBox="0 0 600 160" aria-hidden="true">
       <path id="hero-path" class="dash-path" d="M40 130 C 180 10, 420 10, 560 130"/>
@@ -52,7 +52,7 @@
       <text x="40" y="155" text-anchor="middle" class="lbl">KUL</text><text x="560" y="155" text-anchor="middle" class="lbl">LHR</text>
       <g class="hero-plane"><path d="M14 0 L-8 -7 L-4 0 L-8 7 Z"/></g>
     </svg>
-    <div class="hero-actions"><a class="btn gold" href="/">Start searching</a><a class="btn ghost" href="#geek">For the curious: how Skyward thinks ↓</a></div>
+    <div class="hero-actions"><a class="btn gold" href="/">Start searching</a><a class="btn ghost" href="#geek">For the curious: how DodoFare thinks ↓</a></div>
   </section>
 
   <!-- steps -->
@@ -115,12 +115,12 @@
   <!-- data flow -->
   <section class="how-card">
     <p class="eyebrow">Where the prices come from</p>
-    <div class="flow" aria-label="Airlines and agencies, to Aviasales, to Skyward, to you">
+    <div class="flow" aria-label="Airlines and agencies, to Aviasales, to DodoFare, to you">
       <div class="node"><b>Hundreds of airlines &amp; agencies</b><small>publish their fares</small></div>
       <div class="pipe"><i></i><i></i><i></i></div>
       <div class="node"><b>Aviasales</b><small>compares them for millions of searches</small></div>
       <div class="pipe"><i></i><i></i><i></i></div>
-      <div class="node gold"><b>Skyward</b><small>refreshes every 2–15 min, adds ML</small></div>
+      <div class="node gold"><b>DodoFare</b><small>refreshes every 2–15 min, adds ML</small></div>
       <div class="pipe"><i></i><i></i><i></i></div>
       <div class="node"><b>You</b><small>search, decide, book</small></div>
     </div>
@@ -154,7 +154,7 @@
   <!-- FAQ -->
   <section class="how-card faq">
     <p class="eyebrow">Questions</p>
-    <details><summary>Do you sell tickets?</summary><p>No. Skyward finds and compares prices, then sends you to the airline or booking site, where you book and pay.</p></details>
+    <details><summary>Do you sell tickets?</summary><p>No. DodoFare finds and compares prices, then sends you to the airline or booking site, where you book and pay.</p></details>
     <details><summary>Why is the price a bit different on the booking site?</summary><p>Fares change constantly. Ours is the cheapest real fare found recently; seats at that price can sell out. Click through to see the live price.</p></details>
     <details><summary>What does "predicted drop" mean?</summary><p>The model expects that fare to get cheaper before departure, and shows the best day to buy. It's a forecast, not a guarantee, so if the price already suits you, book.</p></details>
     <details><summary>How do Telegram alerts work?</summary><p>Tick "Also message me on Telegram" when you create an alert. Telegram opens our bot; press <b>Start</b> and you're connected. Send <b>/stop</b> anytime to stop.</p></details>
@@ -165,7 +165,7 @@
   <section class="geek" id="geek">
     <div class="geek-head">
       <p class="eyebrow">Under the hood</p>
-      <h2>For the curious: how Skyward thinks</h2>
+      <h2>For the curious: how DodoFare thinks</h2>
       <p class="muted">A closer look at what happens behind each search, in plain language. Numbers marked
         <span class="live-badge">live</span> come straight from the running system.</p>
       <div class="live-stats" id="live-stats" aria-live="polite">
@@ -180,9 +180,9 @@
 
     <details class="deep" open>
       <summary><span>01</span> Where every price comes from</summary>
-      <p>Skyward doesn't invent or estimate the prices you see in the fares table. Each one is a <b>real fare</b> that travellers
+      <p>DodoFare doesn't invent or estimate the prices you see in the fares table. Each one is a <b>real fare</b> that travellers
         recently found through a large flight-comparison network covering hundreds of airlines and travel agencies.</p>
-      <p>For every route you look at, Skyward asks for both the cheapest flights overall <em>and</em> the cheapest direct flights.
+      <p>For every route you look at, DodoFare asks for both the cheapest flights overall <em>and</em> the cheapest direct flights.
         That's why low-cost and full-service airlines appear side by side in "Compare airlines".</p>
       <p>Busy routes are checked every couple of minutes, and everything else a few times an hour. Fares change constantly and seats
         sell out, so the booking site always has the final say.</p>
@@ -207,7 +207,7 @@
 
     <details class="deep">
       <summary><span>03</span> BUY, WAIT and predicted drops</summary>
-      <p>For your exact travel date, Skyward imagines buying the ticket <b>today, tomorrow, next week… all the way to departure</b>,
+      <p>For your exact travel date, DodoFare imagines buying the ticket <b>today, tomorrow, next week… all the way to departure</b>,
         and predicts the price for each of those days.</p>
       <div class="mini-curve" aria-hidden="true">
         <svg viewBox="0 0 320 110"><path class="axis" d="M10 95H310"/><path class="c" d="M12 40 C 70 38, 110 80, 160 82 S 250 60, 308 12"/>
@@ -217,7 +217,7 @@
       <ul class="ticks">
         <li><b>BUY</b>: today is already the best (or close enough that waiting isn't worth the risk).</li>
         <li><b>WAIT</b>: the model expects a meaningfully lower price later. It shows you roughly how much and when.</li>
-        <li><b>Predicted drops</b>: trips across Skyward where a clear fall is expected, biggest first.</li>
+        <li><b>Predicted drops</b>: trips across DodoFare where a clear fall is expected, biggest first.</li>
         <li><b>Deals</b>: the opposite. Real fares available <em>right now</em> that are well below what that route normally costs.</li>
       </ul>
       <p class="muted">A forecast is a well-informed estimate, never a guarantee. If a price already works for you, book it.</p>
@@ -225,7 +225,7 @@
 
     <details class="deep">
       <summary><span>04</span> How "Popular this week" is chosen</summary>
-      <p>Every week Skyward blends two signals: <b>what Skyward travellers searched</b> over the past seven days and <b>what's trending
+      <p>Every week DodoFare blends two signals: <b>what DodoFare travellers searched</b> over the past seven days and <b>what's trending
         worldwide</b> across major travel hubs. To keep the list interesting, no single destination is allowed to dominate it.
         Automatic page refreshes don't count as searches, so the list reflects real interest.</p>
     </details>
@@ -251,7 +251,7 @@
     </details>
 
     <details class="deep">
-      <summary><span>07</span> What Skyward can't do (yet)</summary>
+      <summary><span>07</span> What DodoFare can't do (yet)</summary>
       <ul class="ticks">
         <li>Show a seat-level live quote from every airline. Prices are recent real fares, so confirm on the booking site.</li>
         <li>Cover every date on very quiet routes: if few people search a route, there may be gaps.</li>
@@ -265,7 +265,7 @@
     <a class="btn gold" href="/">Search flights</a>
   </section>
 </main>
-<footer><p>© 2026 Faryaan Khan · <a href="/">Skyward</a> · <a href="/static/legal.html">Terms and privacy</a> · <a href="https://github.com/Faryaan-Khan/skyward" target="_blank" rel="noopener">Source on GitHub</a></p></footer>
-<script src="/static/how.js?v=2.2.1" defer></script>
+<footer><p>© 2026 Faryaan Khan · <a href="/">DodoFare</a> · <a href="/static/legal.html">Terms and privacy</a> · <a href="https://github.com/Faryaan-Khan/skyward" target="_blank" rel="noopener">Source on GitHub</a></p></footer>
+<script src="/static/how.js?v=2.3.0" defer></script>
 </body>
 </html>

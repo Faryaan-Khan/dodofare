@@ -16,13 +16,15 @@ import logging
 import os
 import smtplib
 import ssl
+from email.headerregistry import Address
 from email.message import EmailMessage
-from email.utils import formataddr, make_msgid
+from email.utils import make_msgid, parseaddr
 
 import httpx
 
 from . import security
 
+BRAND = "DodoFare"
 log = logging.getLogger("skyward.notify")
 _bot: dict = {}
 
@@ -42,8 +44,11 @@ def send_email(to: str, subject: str, text: str, html_body: str | None = None, u
         log.info("[email disabled] to=%s subject=%s", to, subject)
         return False
     msg = EmailMessage()
-    sender = os.getenv("SMTP_FROM") or os.environ["SMTP_USER"]
-    msg["From"] = formataddr(("Skyward Alerts", sender))
+    sender = sender_address()
+    # Display name in the header only; the SMTP envelope sender (from_addr below) is the bare
+    # address, which is what relays such as Brevo validate.
+    msg["From"] = Address(display_name=BRAND, addr_spec=sender)
+    msg["Reply-To"] = sender
     msg["To"] = to
     msg["Subject"] = subject
     msg["Message-ID"] = make_msgid(domain=sender.split("@")[-1])
@@ -59,28 +64,41 @@ def send_email(to: str, subject: str, text: str, html_body: str | None = None, u
         if port == 465:
             with smtplib.SMTP_SSL(host, port, context=ctx, timeout=20) as s:
                 s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"])
-                s.send_message(msg)
+                s.send_message(msg, from_addr=sender, to_addrs=[to])
         else:
             with smtplib.SMTP(host, port, timeout=20) as s:
                 s.starttls(context=ctx)
                 s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"])
-                s.send_message(msg)
+                s.send_message(msg, from_addr=sender, to_addrs=[to])
         return True
     except Exception as e:
         log.warning("email to %s failed: %s", to, e)
         return False
 
 
-def email_html(title: str, lines: list[str], button: tuple[str, str] | None = None, footer: str = "") -> str:
-    """Simple, client-safe HTML email in Skyward's colours. `lines` must already be HTML-escaped."""
+def sender_address() -> str:
+    """Bare sender address. Tolerates SMTP_FROM given as 'Name <addr>' by keeping only the address."""
+    raw = os.getenv("SMTP_FROM") or os.getenv("SMTP_USER") or ""
+    return parseaddr(raw)[1] or raw.strip()
+
+
+def email_html(title: str, lines: list[str], button: tuple[str, str] | None = None, footer: str = "",
+               buttons: list[tuple[str, str]] | None = None) -> str:
+    """Simple, client-safe HTML email in DodoFare's colours. `lines` must already be HTML-escaped.
+    The first button is gold; extra buttons are outlined."""
     body = "".join(f'<p style="margin:0 0 12px">{line}</p>' for line in lines)
-    btn = (f'<p style="margin:20px 0"><a href="{html.escape(button[1])}" style="background:#c9a96b;color:#1a1408;'
-           f'padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">{html.escape(button[0])}</a></p>'
-           if button else "")
+    all_buttons = ([button] if button else []) + list(buttons or [])
+    btns = "".join(
+        f'<a href="{html.escape(url)}" style="display:inline-block;margin:0 8px 8px 0;padding:12px 20px;border-radius:8px;'
+        f'text-decoration:none;font-weight:600;'
+        + ("background:#c9a96b;color:#1a1408" if i == 0 else "border:1px solid #c9a96b;color:#8c6d3a")
+        + f'">{html.escape(label)}</a>'
+        for i, (label, url) in enumerate(all_buttons))
     return (f'<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px;color:#2b2823;background:#f3efe7">'
-            f'<p style="letter-spacing:.3em;color:#8c6d3a;font-size:13px;margin:0 0 16px">SKYWARD</p>'
-            f'<h2 style="margin:0 0 16px;font-size:20px">{html.escape(title)}</h2>{body}{btn}'
-            f'<p style="color:#7d7669;font-size:12px;margin-top:24px">{footer}</p></div>')
+            f'<p style="letter-spacing:.3em;color:#8c6d3a;font-size:13px;margin:0 0 16px">{BRAND.upper()}</p>'
+            f'<h2 style="margin:0 0 16px;font-size:20px">{html.escape(title)}</h2>{body}'
+            + (f'<p style="margin:20px 0 12px">{btns}</p>' if btns else "")
+            + f'<p style="color:#7d7669;font-size:12px;margin-top:24px">{footer}</p></div>')
 
 
 # ---------------- telegram ----------------

@@ -4,7 +4,7 @@ import datetime as dt
 import os
 import tempfile
 
-os.environ["SKYWARD_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
+os.environ["DODOFARE_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
 os.environ.pop("DATABASE_URL", None)
 os.environ["ADMIN_TOKEN"] = "test-admin"
 os.environ["CACHE_SECONDS"] = "0"
@@ -119,14 +119,14 @@ def test_alerts_double_opt_in_no_spam_and_unsubscribe(monkeypatch):
 
         fired = c.post("/api/watches/check", headers=admin).json()
         assert [x["watch_id"] for x in fired] == [w["id"]] and fired[0]["kind"] == "target"
-        assert "42 USD" in sent[-1][1]
+        assert "$42" in sent[-1][1]
         # no spam: the same watch isn't alerted again (cooldown + needs a further price fall)
         assert not c.post("/api/watches/check", headers=admin).json()
         assert c.get(f"/api/watches?tokens={w['token']}").json()["alerts"]
 
         # a second alert for a confirmed address needs no new confirmation email
         before = len(sent)
-        w2 = c.post("/api/watches", json={"route": "KUL-SIN", "depart": nxt.isoformat(),
+        w2 = c.post("/api/watches", json={"route": "KUL-SIN", "depart": nxt.isoformat(), "modes": ["lowest"],
                                           "email": "someone@example.com"}).json()
         assert not w2["email_confirmation_sent"] and len(sent) == before
 
@@ -139,6 +139,159 @@ def test_alerts_double_opt_in_no_spam_and_unsubscribe(monkeypatch):
         assert c.get(f"/api/watches/unsubscribe?w={w['id']}&s={security.sign('unsub', w['id'])}").status_code == 200
         assert c.get(f"/api/watches?tokens={w['token']}").json()["watches"] == []
         assert c.delete(f"/api/watches/{w2['token']}").status_code == 204
+
+
+RATES = {"USD": 1.0, "MYR": 4.0, "EUR": 0.9}
+
+
+def test_alert_in_users_currency_end_to_end(monkeypatch):
+    """RM1000 stays RM1000: stored in ringgit, compared in ringgit, and the email says RM."""
+    from app import alerts, notify, security
+    monkeypatch.setattr(alerts, "rates", lambda: RATES)
+    sent = []
+    monkeypatch.setattr(notify, "email_enabled", lambda: True)
+    monkeypatch.setattr(notify, "send_email", lambda to, subject, text, *a, **k: sent.append((to, subject, text)) or True)
+    nxt = (TODAY.replace(day=1) + dt.timedelta(days=32)).replace(day=20)
+    with TestClient(app) as c:
+        ingest.fetch_route_month("KUL-BKK", nxt.strftime("%Y-%m"), fetcher=fake_fetch)   # 42 USD = RM168
+        w = c.post("/api/watches", json={"route": "KUL-BKK", "depart": nxt.isoformat(), "currency": "MYR",
+                                         "target": 1000, "modes": ["target"], "email": "rm@example.com"}).json()
+        assert w["currency"] == "MYR" and w["target"] == 1000 and w["target_display"] == "RM1,000"
+        assert "RM1,000" in sent[-1][2]                                  # the confirmation email shows RM
+        mine = c.get(f"/api/watches?tokens={w['token']}").json()["watches"][0]
+        assert mine["target_display"] == "RM1,000"                      # not "243 USD"
+        c.get(f"/api/watches/confirm?w={w['id']}&s={security.sign('confirm', w['id'])}")
+        from app.main import model
+        fired = ingest.check_watches(model())
+        assert [f["kind"] for f in fired if f["watch_id"] == w["id"]] == ["target"]
+        assert "RM168" in sent[-1][1] and "RM1,000" in sent[-1][2] and "Manage my alerts" in sent[-1][2]
+        assert c.post("/api/watches", json={"route": "KUL-BKK", "depart": nxt.isoformat(), "currency": "XYZ",
+                                            "target": 5, "email": "rm@example.com"}).status_code == 400
+
+
+def test_alert_types_rules():
+    """Each alert type, and the anti-spam rules applied per type."""
+    from app import alerts
+    today, now = TODAY, dt.datetime(2030, 1, 10, 12)
+    adv_wait = {"action": "WAIT", "best_buy_date": (TODAY + dt.timedelta(days=9)).isoformat(), "expected_low": 80}
+    adv_buy = {"action": "BUY", "best_buy_date": TODAY.isoformat(), "expected_low": 100}
+    base = {"id": 1, "route": "KUL-SIN", "currency": "MYR", "target_local": None, "target_price": None,
+            "alert_count": 0, "last_alert_at": None, "last_alert_price": None, "baseline_price": 100.0,
+            "best_time_sent": False, "last_weekly_at": None, "created": now - dt.timedelta(days=1)}
+
+    def ev(w, price, adv=adv_wait):
+        return alerts.evaluate({**base, **w}, price, adv, today, now, RATES)
+
+    # target in the user's currency: RM400 target; 99 USD = RM396 -> fires, 101 USD = RM404 -> doesn't
+    assert ev({"modes": "target", "target_local": 400}, 99) == ("target", False)
+    assert ev({"modes": "target", "target_local": 400}, 101) == (None, False)
+    # lowest so far: needs a >= 5% fall below the starting price, then below the last alert
+    assert ev({"modes": "lowest"}, 96) == (None, False)
+    assert ev({"modes": "lowest"}, 95) == ("lowest", False)
+    assert ev({"modes": "lowest", "last_alert_price": 95.0}, 92) == (None, False)
+    # best time to buy: only when the model says today is the best day, and only once
+    assert ev({"modes": "best_time"}, 100, adv_wait) == (None, False)
+    assert ev({"modes": "best_time"}, 100, adv_buy) == ("best_time", False)
+    assert ev({"modes": "best_time", "best_time_sent": True}, 100, adv_buy) == (None, False)
+    # weekly: due 7 days after creation / last summary; independent of the event cooldown
+    assert ev({"modes": "weekly"}, 100) == (None, False)
+    assert ev({"modes": "weekly", "created": now - dt.timedelta(days=8)}, 100) == (None, True)
+    assert ev({"modes": "weekly", "last_weekly_at": now - dt.timedelta(days=2),
+               "created": now - dt.timedelta(days=30)}, 100) == (None, False)
+    # anti-spam: 24 h cooldown and 8-per-watch cap block event alerts (but not the weekly summary)
+    assert ev({"modes": "target,weekly", "target_local": 400, "last_alert_at": now - dt.timedelta(hours=3),
+               "created": now - dt.timedelta(days=9)}, 50) == (None, True)
+    assert ev({"modes": "target", "target_local": 400, "alert_count": 8}, 50) == (None, False)
+    assert alerts.fmt(1000, "MYR") == "RM1,000" and alerts.fmt(243.4, "USD") == "$243" and alerts.fmt(900, "AED") == "AED 900"
+
+
+def test_manage_alerts_magic_link(monkeypatch):
+    from app import alerts, notify
+    monkeypatch.setattr(alerts, "rates", lambda: RATES)
+    links, sent = [], []
+    monkeypatch.setattr(notify, "email_enabled", lambda: True)
+    monkeypatch.setattr(notify, "send_email", lambda to, subject, text, *a, **k: sent.append((to, subject, text)) or True)
+    real_send = alerts.send_manage_link
+    monkeypatch.setattr(alerts, "send_manage_link", lambda email: links.append(email) or real_send(email))
+    depart = (TODAY + dt.timedelta(days=50)).isoformat()
+    with TestClient(app) as c:
+        w = c.post("/api/watches", json={"route": "KUL-SIN", "depart": depart, "currency": "MYR", "target": 300,
+                                         "modes": ["target", "weekly"], "email": "owner@example.com"}).json()
+        other = c.post("/api/watches", json={"route": "KUL-SIN", "depart": depart, "modes": ["lowest"],
+                                             "email": "someone-else@example.com"}).json()
+        # same answer whether or not the address has alerts (no account enumeration)
+        r1 = c.post("/api/manage/request", json={"email": "owner@example.com"}).json()
+        r2 = c.post("/api/manage/request", json={"email": "nobody@example.com"}).json()
+        assert r1 == r2 and links == ["owner@example.com"]
+        token = sent[-1][2].split("/manage#t=")[1].split()[0]
+        hdr = {"X-Manage-Token": token}
+        assert c.get("/api/manage").status_code == 401
+        assert c.get("/api/manage", headers={"X-Manage-Token": "x" * 40}).status_code == 401
+        data = c.get("/api/manage", headers=hdr).json()
+        assert [x["id"] for x in data["watches"]] == [w["id"]] and data["email"].startswith("o•••@")
+        assert data["watches"][0]["target_display"] == "RM300" and data["watches"][0]["email_verified"]
+        # edit: pause, change currency (target converts: RM300 = 75 USD = EUR 67.5), change types
+        e = c.patch(f"/api/manage/watches/{w['id']}", json={"paused": True, "currency": "EUR"}, headers=hdr).json()
+        assert e["paused"] and e["currency"] == "EUR" and round(e["target"], 1) == 67.5
+        e = c.patch(f"/api/manage/watches/{w['id']}", json={"modes": ["lowest", "weekly"], "clear_target": True}, headers=hdr).json()
+        assert e["modes"] == ["lowest", "weekly"] and e["target"] is None
+        assert c.patch(f"/api/manage/watches/{w['id']}", json={"modes": ["target"]}, headers=hdr).status_code == 400
+        # can't touch someone else's alert with your link
+        assert c.patch(f"/api/manage/watches/{other['id']}", json={"paused": True}, headers=hdr).status_code == 404
+        assert c.delete(f"/api/manage/watches/{other['id']}", headers=hdr).status_code == 404
+        assert c.delete(f"/api/manage/watches/{w['id']}", headers=hdr).status_code == 204
+        assert c.get("/api/manage", headers=hdr).json()["watches"] == []
+        # expired links stop working
+        from sqlalchemy import update
+        with db.connect() as conn:
+            conn.execute(update(db.manage_tokens).values(expires=dt.datetime(2000, 1, 1)))
+        assert c.get("/api/manage", headers=hdr).status_code == 401
+        assert c.get("/manage").status_code == 200
+
+
+def test_telegram_qr_and_confirmation_email_button(monkeypatch):
+    from app import notify
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:test")
+    monkeypatch.setattr(notify, "bot_username", lambda: "DodoFareTestBot")
+    html_bodies = []
+    monkeypatch.setattr(notify, "email_enabled", lambda: True)
+    monkeypatch.setattr(notify, "send_email",
+                        lambda to, subject, text, html_body=None, *a, **k: html_bodies.append(html_body) or True)
+    depart = (TODAY + dt.timedelta(days=45)).isoformat()
+    with TestClient(app) as c:
+        w = c.post("/api/watches", json={"route": "KUL-SIN", "depart": depart, "telegram": True, "modes": ["lowest"],
+                                         "email": "tg@example.com"}).json()
+        assert w["telegram_qr"].startswith("/api/qr?data=")
+        r = c.get(w["telegram_qr"])
+        assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg") and b"<svg" in r.content
+        assert c.get("/api/qr?data=https://evil.example.com/").status_code == 400
+        assert "Connect Telegram" in html_bodies[-1] and "t.me/DodoFareTestBot" in html_bodies[-1]
+
+
+def test_email_sender_shows_dodofare(monkeypatch):
+    """The From header shows 'DodoFare'; the SMTP envelope uses the bare address (what Brevo checks)."""
+    from app import notify
+    seen = {}
+
+    class FakeSMTP:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def starttls(self, **k): pass
+        def login(self, *a): pass
+        def send_message(self, msg, from_addr=None, to_addrs=None):
+            seen.update(frm=str(msg["From"]), envelope=from_addr, to=to_addrs)
+
+    monkeypatch.setenv("SMTP_HOST", "smtp-relay.example.com")
+    monkeypatch.setenv("SMTP_PORT", "2525")
+    monkeypatch.setenv("SMTP_USER", "login@example.com")
+    monkeypatch.setenv("SMTP_PASSWORD", "x")
+    monkeypatch.setenv("SMTP_FROM", "DodoFare Alerts <dodofare.app@gmail.com>")
+    monkeypatch.setattr(notify.smtplib, "SMTP", FakeSMTP)
+    assert notify.send_email("a@example.com", "Hi", "text")
+    assert seen == {"frm": "DodoFare <dodofare.app@gmail.com>", "envelope": "dodofare.app@gmail.com", "to": ["a@example.com"]}
+    monkeypatch.setenv("SMTP_FROM", "dodofare.app@gmail.com")
+    assert notify.sender_address() == "dodofare.app@gmail.com"
 
 
 def test_affiliate_marker_exposed_only_when_valid(monkeypatch):
@@ -163,12 +316,12 @@ def test_telegram_connect_and_webhook_security(monkeypatch):
     from app import notify, security
     replies = []
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:test")
-    monkeypatch.setattr(notify, "bot_username", lambda: "SkywardTestBot")
+    monkeypatch.setattr(notify, "bot_username", lambda: "DodoFareTestBot")
     monkeypatch.setattr(notify, "send_telegram", lambda chat, text, buttons=None: replies.append((chat, text)) or True)
     depart = (TODAY + dt.timedelta(days=40)).isoformat()
     with TestClient(app) as c:
-        w = c.post("/api/watches", json={"route": "KUL-SIN", "depart": depart, "telegram": True}).json()
-        assert w["telegram_link"].startswith("https://t.me/SkywardTestBot?start=w")
+        w = c.post("/api/watches", json={"route": "KUL-SIN", "depart": depart, "telegram": True, "modes": ["best_time"]}).json()
+        assert w["telegram_link"].startswith("https://t.me/DodoFareTestBot?start=w")
         payload = w["telegram_link"].split("start=")[1]
         upd = {"message": {"chat": {"id": 555}, "text": f"/start {payload}"}}
         # calls without Telegram's secret header are refused
@@ -196,6 +349,9 @@ def test_security_headers_rate_limit_and_body_cap():
 
 def test_weekly_popular_routes():
     with TestClient(app) as c:
+        from sqlalchemy import delete
+        with db.connect() as conn:   # start from a clean week (other tests also log searches)
+            conn.execute(delete(db.search_events))
         for _ in range(5):
             ingest.register_search("KUL-CDG")
         rows = ingest.compute_popular(directions=lambda hub, client=None: ["LON", "PAR"] if hub == "KUL" else [])

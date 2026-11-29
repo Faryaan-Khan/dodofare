@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Faryaan Khan
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-/* Skyward dashboard: vanilla JS, no build step. */
+/* DodoFare dashboard: vanilla JS, no build step. */
 "use strict";
 
 const $ = (id) => document.getElementById(id);
@@ -456,9 +456,9 @@ async function loadDrops() {
   try { state.drops = await api("/api/drops?limit=8"); } catch { state.drops = []; }
   renderDrops();
 }
-function renderDrops() {   // predictions: open in Skyward (they can't be bought at that price yet)
+function renderDrops() {   // predictions: open in DodoFare (they can't be bought at that price yet)
   const list = state.drops || [];
-  $("drop-list").innerHTML = list.length ? list.map((x) => `<li class="hot click" data-route="${esc(x.route)}" data-date="${esc(x.depart)}" title="Model forecast: open in Skyward">
+  $("drop-list").innerHTML = list.length ? list.map((x) => `<li class="hot click" data-route="${esc(x.route)}" data-date="${esc(x.depart)}" title="Model forecast: open in DodoFare">
       <span><b>${esc(x.origin_name)} → ${esc(x.dest_name)}</b><small>Departs ${fmtDate(x.depart)} · best to buy ~${fmtDate(x.best_buy_date)}</small></span>
       <span class="right"><span class="price-move"><s>${money(x.price)}</s> ${money(x.predicted_price)}</span><span class="chip gold">▼ ${x.drop_pct}%</span></span></li>`).join("")
     : `<li class="empty">No significant drops predicted right now.</li>`;
@@ -523,21 +523,31 @@ async function loadAlertConfig() {
     $("watch").querySelector("button").disabled = true;
   }
 }
+const MODE_SHORT = { target: "target", best_time: "best time", lowest: "lowest so far", weekly: "weekly" };
+function showTelegramQR(link) {
+  if (!safeUrl(link)) { $("qr-panel").hidden = true; return; }
+  $("qr-img").src = `/api/qr?data=${encodeURIComponent(link)}`;
+  $("qr-open").href = link;
+  $("qr-panel").hidden = false;
+}
 async function loadWatches() {
   const mine = myWatches();
   const data = mine.length ? await api(`/api/watches?tokens=${encodeURIComponent(mine.map((w) => w.token).join(","))}`).catch(() => ({ watches: [], alerts: [] }))
     : { watches: [], alerts: [] };
   $("watch-list").innerHTML = data.watches.map((w) => {
     const status = [w.has_email ? (w.email_verified ? "email ✓" : "email: confirm via inbox") : null,
-      w.has_telegram ? "telegram ✓" : null].filter(Boolean).join(" · ");
+      w.has_telegram ? "telegram ✓" : null, w.paused ? "paused" : null].filter(Boolean).join(" · ");
     const tg = safeUrl(w.telegram_link) && state.alertCfg.telegram && !w.has_telegram
-      ? ` <a href="${esc(w.telegram_link)}" target="_blank" rel="noopener">Connect Telegram ↗</a>` : "";
-    return `<li class="hot"><span><b>${esc(w.route)}</b><small>${fmtDay(w.depart)}${w.target_price ? " · under " + money(w.target_price) : " · any good deal"} · ${esc(status)}${tg}</small></span>
+      ? ` <button class="linklike" type="button" data-tg="${esc(w.telegram_link)}">Connect Telegram</button>` : "";
+    const what = (w.modes || []).map((m) => m === "target" && w.target_display ? `under ${w.target_display}` : MODE_SHORT[m] || m).join(", ");
+    return `<li class="hot"><span><b>${esc(w.route)}</b><small>${fmtDay(w.depart)} · ${esc(what)} · ${esc(status)}${tg}</small></span>
       <button class="btn ghost" type="button" data-id="${esc(w.id)}">Remove</button></li>`;
   }).join("");
   $("alert-list").innerHTML = data.alerts.map((a) => `<li><span><small>${esc(ago(a.created))}</small>${esc(a.message)}</span></li>`).join("");
 }
 $("watch-list").addEventListener("click", async (e) => {
+  const t = e.target.closest("button[data-tg]");
+  if (t) { showTelegramQR(t.dataset.tg); $("qr-panel").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
   const b = e.target.closest("button[data-id]"); if (!b) return;
   const w = myWatches().find((x) => String(x.id) === b.dataset.id); if (!w) return;
   await api(`/api/watches/${encodeURIComponent(w.token)}`, { method: "DELETE" });
@@ -549,18 +559,20 @@ $("watch").addEventListener("submit", async (e) => {
   const email = state.alertCfg.email ? $("w-email").value.trim() : "";
   const telegram = state.alertCfg.telegram && $("w-tg").checked;
   if (!email && !telegram) { toast("Add your email or tick Telegram so we can reach you."); return; }
-  const target = $("w-target").value ? Number($("w-target").value) / rate() : null;   // stored in USD
+  const modes = [...document.querySelectorAll("input[name=w-mode]:checked")].map((x) => x.value);
+  if (!modes.length) { toast("Choose at least one thing to be told about."); return; }
+  const target = $("w-target").value ? Number($("w-target").value) : null;   // in the currency you picked
+  if (modes.includes("target") && !target) { toast("Enter a target price, or untick 'It drops to my target price'."); return; }
   try {
     const w = await api("/api/watches", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-      route: state.route, depart: $("w-date").value, target_price: target, email: email || null, telegram }) });
+      route: state.route, depart: $("w-date").value, currency: state.currency, target, modes, email: email || null, telegram }) });
     saveWatches([...myWatches(), { id: w.id, token: w.token }]);
     loadWatches();
-    if (safeUrl(w.telegram_link)) window.open(w.telegram_link, "_blank", "noopener");
+    if (w.telegram_link) showTelegramQR(w.telegram_link); else $("qr-panel").hidden = true;
     toast(w.email_confirmation_sent ? "Almost done: check your inbox and confirm the alert." :
-      telegram ? "Press Start in Telegram to connect your alert." : `Watching ${state.route} on ${fmtDay(w.depart)}`);
+      telegram ? "Scan the QR code with your phone and press Start in Telegram." : `Watching ${state.route} on ${fmtDay(w.depart)}`);
   } catch (err) { toast(err.message); }
 });
-
 /* ================= misc ================= */
 function greet() {
   const h = new Date().getHours();

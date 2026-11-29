@@ -1,14 +1,14 @@
 # Notices and attributions
 
-Skyward is Copyright (c) 2026 Faryaan Khan. The Skyward source code is licensed under the
+DodoFare is Copyright (c) 2026 Faryaan Khan. The DodoFare source code is licensed under the
 [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use requires a separate written
 licence from the copyright holder; open an issue on GitHub to ask.
 
 Releases up to and including v2.2.0 were published under the MIT License. Copies obtained under
 those releases remain available under MIT; everything after them is under the licence above.
 
-The name "Skyward", the logo and the look of the site are part of this project and may not be used
-to present another product as Skyward.
+The name "DodoFare", the logo and the look of the site are part of this project and may not be used
+to present another product as DodoFare.
 
 ## Data and services
 
@@ -16,14 +16,14 @@ to present another product as Skyward.
 | --- | --- | --- |
 | [Travelpayouts](https://www.travelpayouts.com) / [Aviasales](https://www.aviasales.com) Data API | Fares, airport and city data, place search | Travelpayouts affiliate terms. Fares are cached results of real searches and are not guaranteed. |
 | [ExchangeRate-API](https://www.exchangerate-api.com) (open access) | Currency conversion | Attribution required; given in the site footer. |
-| NASA Blue Marble and Black Marble imagery (via three-globe) | 3D earth day and night textures | Public domain. Credited as "Earth imagery: NASA". NASA does not endorse Skyward. |
+| NASA Blue Marble and Black Marble imagery (via three-globe) | 3D earth day and night textures | Public domain. Credited as "Earth imagery: NASA". NASA does not endorse DodoFare. |
 | Telegram Bot API, SMTP email | Price alerts | Messages are sent only after the user opts in. |
 
 Airline, airport and booking-site names (for example Aviasales, Google Flights, Skyscanner, Kayak,
 Expedia, Trip.com and the airlines listed in Compare) are trademarks of their owners. They are used only
-to label links to those sites. Skyward is not affiliated with or endorsed by any of them.
+to label links to those sites. DodoFare is not affiliated with or endorsed by any of them.
 
-Links to Aviasales may carry an affiliate marker, so Skyward can earn a commission on a booking at no
+Links to Aviasales may carry an affiliate marker, so DodoFare can earn a commission on a booking at no
 extra cost to the traveller. Those links are marked `rel="sponsored"`.
 
 ## Design
@@ -44,4 +44,4 @@ artwork, code or assets were copied from it.
 | [pytest](https://pytest.org) (tests only) | MIT |
 
 Each component keeps its own licence. These are loaded from their official packages or CDN and are not
-covered by the Skyward licence.
+covered by the DodoFare licence.

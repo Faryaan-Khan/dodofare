@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Faryaan Khan
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Skyward API: worldwide flight search, live fares, ML forecasts, predicted drops and alerts.
+"""DodoFare API: worldwide flight search, live fares, ML forecasts, predicted drops and alerts.
 
 Scaling design
 * Stateless web workers: all state lives in the shared database (Postgres in production),
@@ -23,6 +23,7 @@ import re
 import secrets
 import threading
 import time
+from urllib.parse import quote
 from contextlib import asynccontextmanager
 
 import pandas as pd
@@ -33,7 +34,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import and_, delete, func, insert, or_, select, update
 
-from . import __version__, db, ingest, notify, security
+from . import __version__, alerts, db, ingest, notify, security
 from .model import FareForecaster
 from .sources import rates as fx
 from .sources import travelpayouts
@@ -175,7 +176,7 @@ async def lifespan(_: FastAPI):
         t.cancel()
 
 
-app = FastAPI(title="Skyward", version=__version__, lifespan=lifespan,
+app = FastAPI(title="DodoFare", version=__version__, lifespan=lifespan,
               description="Worldwide live flight prices, ML fare forecasts and price alerts.",
               docs_url="/docs" if ENABLE_DOCS else None, redoc_url=None,
               openapi_url="/openapi.json" if ENABLE_DOCS else None)
@@ -336,7 +337,7 @@ def places(q: str, request: Request, response: Response):
 
 @app.get("/api/routes")
 def routes():
-    """This week's popular routes (Skyward searches + worldwide demand), then featured routes."""
+    """This week's popular routes (DodoFare searches + worldwide demand), then featured routes."""
     def build():
         with db.connect() as c:
             pop = db.rows(c.execute(select(db.popular).order_by(db.popular.c.rank)))
@@ -657,49 +658,69 @@ def drops(response: Response, limit: int = 12):
     return cached(f"drops:{limit}", build, seconds=300)
 
 
-# ---- Price watches: private to whoever created them (manage token) ----
+# ---- Price watches: private to whoever created them (browser token or emailed magic link) ----
 
 MAX_WATCHES_PER_EMAIL = 20
-MAX_CONFIRM_EMAILS_PER_DAY = 3     # stops anyone using Skyward to flood someone else's inbox
+MAX_CONFIRM_EMAILS_PER_DAY = 3     # stops anyone using DodoFare to flood someone else's inbox
+CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 
 
 class WatchIn(BaseModel):
     route: str
     depart: dt.date
-    target_price: float | None = Field(default=None, gt=0, lt=1_000_000)  # USD
+    currency: str = Field(default="USD", min_length=3, max_length=3)
+    target: float | None = Field(default=None, gt=0, lt=1_000_000_000)        # in `currency`
+    target_price: float | None = Field(default=None, gt=0, lt=1_000_000)      # legacy: USD
+    modes: list[str] = Field(default_factory=lambda: ["target"], max_length=4)
     email: EmailStr | None = None
     telegram: bool = False
 
 
-def _public_watch(w: dict) -> dict:
+class WatchEdit(BaseModel):
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    target: float | None = Field(default=None, gt=0, lt=1_000_000_000)
+    clear_target: bool = False
+    modes: list[str] | None = Field(default=None, max_length=4)
+    paused: bool | None = None
+
+
+class ManageRequest(BaseModel):
+    email: EmailStr
+
+
+def _clean_currency(cur: str | None) -> str:
+    cur = (cur or "USD").upper()
+    if not CURRENCY_RE.match(cur) or cur not in alerts.rates():
+        raise HTTPException(400, "Unknown currency")
+    return cur
+
+
+def _clean_modes(modes: list[str] | None, has_target: bool) -> str:
+    modes = [m for m in dict.fromkeys(modes or []) if m in alerts.MODES]
+    if not modes:
+        raise HTTPException(400, "Choose at least one alert type")
+    if "target" in modes and not has_target:
+        raise HTTPException(400, "Set a target price, or untick 'Target price'")
+    return ",".join(modes)
+
+
+def _public_watch(w: dict, live_price: float | None = None) -> dict:
+    cur = w.get("currency") or "USD"
+    target_local = alerts.watch_target_local(w)
+    table = alerts.rates()
     return {"id": w["id"], "route": w["route"], "depart": w["depart"].isoformat(),
-            "target_price": w["target_price"], "has_email": bool(w["email"]),
-            "email_verified": bool(w["email_verified"]), "has_telegram": bool(w["telegram_chat_id"]),
-            "telegram_link": _telegram_link(w["id"]) if not w["telegram_chat_id"] else None,
-            "alerts_sent": w["alert_count"]}
-
-
-def _telegram_link(watch_id: int) -> str | None:
-    bot = notify.bot_username()
-    return f"https://t.me/{bot}?start=w{watch_id}_{security.sign('tg', watch_id)}" if bot else None
-
-
-def _send_confirmation(watch_id: int, email: str, route: str, depart: dt.date) -> None:
-    base = notify.public_url()
-    confirm = f"{base}/api/watches/confirm?w={watch_id}&s={security.sign('confirm', watch_id)}"
-    unsub = f"{base}/api/watches/unsubscribe?w={watch_id}&s={security.sign('unsub', watch_id)}"
-    trip = f"{route[:3]} → {route[4:]} on {depart:%a %d %b %Y}"
-    notify.send_email(
-        email, "Confirm your Skyward price alert",
-        f"Please confirm your price alert for {trip}: {confirm}\n\nIf you didn't ask for this, ignore this email.",
-        notify.email_html("Confirm your price alert", [f"You asked Skyward to watch <b>{trip}</b>.",
-                          "Confirm and we'll email you only when the real price drops: never more than once a day."],
-                          ("Confirm alert", confirm), "Didn't ask for this? Just ignore this email; nothing will be sent."),
-        unsub)
+            "currency": cur, "target": target_local, "target_display": alerts.fmt(target_local, cur) if target_local else None,
+            "target_price": w["target_price"], "modes": alerts.parse_modes(w.get("modes")), "paused": bool(w.get("paused")),
+            "has_email": bool(w["email"]), "email_verified": bool(w["email_verified"]),
+            "has_telegram": bool(w["telegram_chat_id"]),
+            "telegram_link": alerts.telegram_link(w["id"]) if not w["telegram_chat_id"] else None,
+            "alerts_sent": w["alert_count"],
+            "lowest_seen_display": alerts.fmt(alerts.to_local(w["lowest_seen"], cur, table), cur) if w.get("lowest_seen") else None,
+            "price_now_display": alerts.fmt(alerts.to_local(live_price, cur, table), cur) if live_price else None}
 
 
 def _token_filter(tokens: list[str]):
-    """Match manage tokens (stored hashed; plain-text from v2.0 still accepted)."""
+    """Match browser manage tokens (stored hashed; plain-text from v2.0 still accepted)."""
     return or_(db.watches.c.token.in_([security.hash_token(t) for t in tokens]), db.watches.c.token.in_(tokens))
 
 
@@ -711,6 +732,11 @@ def create_watch(w: WatchIn, request: Request, background: BackgroundTasks):
         raise HTTPException(400, "Departure must be in the future")
     if not w.email and not w.telegram:
         raise HTTPException(400, "Add an email address or choose Telegram so we can reach you")
+    currency = _clean_currency(w.currency)
+    target_local = w.target if w.target is not None else (
+        alerts.to_local(w.target_price, currency) if w.target_price is not None else None)
+    modes = _clean_modes(w.modes, target_local is not None)
+    target_usd = alerts.to_usd(target_local, currency) if target_local is not None else None
     email = str(w.email).lower() if w.email else None
     send_confirm = False
     if email:
@@ -733,23 +759,27 @@ def create_watch(w: WatchIn, request: Request, background: BackgroundTasks):
     token = secrets.token_urlsafe(24)
     with db.connect() as c:
         wid = c.execute(insert(db.watches).values(
-            token=security.hash_token(token), route=w.route, depart=w.depart, target_price=w.target_price,
+            token=security.hash_token(token), route=w.route, depart=w.depart, target_price=target_usd,
+            target_local=target_local, currency=currency, modes=modes,
             email=email, email_verified=bool(email) and not send_confirm).returning(db.watches.c.id)).scalar()
+        row = db.rows(c.execute(select(db.watches).where(db.watches.c.id == wid)))[0]
     if send_confirm:
-        background.add_task(_send_confirmation, wid, email, w.route, w.depart)
+        background.add_task(alerts.send_confirmation, row)
     ingest.register_search(w.route)  # keep watched routes fresh
-    return {"id": wid, "token": token, "route": w.route, "depart": w.depart.isoformat(),
-            "target_price": w.target_price, "email_confirmation_sent": send_confirm,
-            "telegram_link": _telegram_link(wid) if w.telegram else None}
+    tg = alerts.telegram_link(wid) if w.telegram else None
+    return {"id": wid, "token": token, "route": w.route, "depart": w.depart.isoformat(), "currency": currency,
+            "target": target_local, "target_display": alerts.fmt(target_local, currency) if target_local else None,
+            "modes": modes.split(","), "email_confirmation_sent": send_confirm, "telegram_link": tg,
+            "telegram_qr": f"/api/qr?data={quote(tg, safe='')}" if tg else None}
 
 
-def _page(title: str, message: str, status: int = 200) -> HTMLResponse:
+def _page(title: str, message: str, status: int = 200, link: tuple[str, str] = ("/", "Back to DodoFare")) -> HTMLResponse:
     import html
     return HTMLResponse(status_code=status, content=(
         f'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-        f'<title>{html.escape(title)} · Skyward</title><link rel="stylesheet" href="/static/styles.css">'
-        f'<body><main class="notice"><p class="eyebrow">Skyward</p><h1>{html.escape(title)}</h1>'
-        f'<p>{html.escape(message)}</p><a class="btn gold" href="/">Back to Skyward</a></main></body>'))
+        f'<title>{html.escape(title)} · DodoFare</title><link rel="stylesheet" href="/static/styles.css">'
+        f'<body><main class="notice"><p class="eyebrow">DodoFare</p><h1>{html.escape(title)}</h1>'
+        f'<p>{html.escape(message)}</p><a class="btn gold" href="{html.escape(link[0])}">{html.escape(link[1])}</a></main></body>'))
 
 
 @app.get("/api/watches/confirm", response_class=HTMLResponse)
@@ -762,7 +792,8 @@ def confirm_watch(w: int, s: str):
             return _page("Alert not found", "This alert was removed or the trip has already departed.", 404)
         # confirming one alert verifies the address for all of that person's alerts
         c.execute(update(db.watches).where(db.watches.c.email == row.email).values(email_verified=True))
-    return _page("Alert confirmed", "You'll get an email only when the real price drops: at most once a day per trip.")
+    return _page("Alert confirmed", "You'll only hear from us when it matters, at most once a day per trip. "
+                 "Every email has a link to manage all your alerts.")
 
 
 @app.get("/api/watches/unsubscribe", response_class=HTMLResponse)
@@ -786,7 +817,7 @@ def unsubscribe_one_click(w: int, s: str):
 
 @app.post("/api/telegram/webhook")
 async def telegram_webhook(request: Request, x_telegram_bot_api_secret_token: str | None = Header(default=None)):
-    """Messages to the Skyward bot. '/start w<id>_<sig>' links a chat to an alert; '/stop' removes it."""
+    """Messages to the DodoFare bot. '/start w<id>_<sig>' links a chat to an alert; '/stop' removes it."""
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     if not token or not x_telegram_bot_api_secret_token or not hmac.compare_digest(
             x_telegram_bot_api_secret_token, security.telegram_secret(token)):
@@ -803,15 +834,16 @@ async def telegram_webhook(request: Request, x_telegram_bot_api_secret_token: st
             row = c.execute(select(db.watches.c.route, db.watches.c.depart).where(db.watches.c.id == int(m[1]))).first()
             if row:
                 c.execute(update(db.watches).where(db.watches.c.id == int(m[1])).values(telegram_chat_id=chat_id))
-        reply = (f"✅ Connected. I'll message you when {row.route[:3]} → {row.route[4:]} on {row.depart:%d %b %Y} "
-                 f"gets cheaper (at most once a day). Send /stop to stop all alerts." if row
+        reply = (f"✅ Connected to DodoFare. I'll message you about {row.route[:3]} → {row.route[4:]} on "
+                 f"{row.depart:%d %b %Y} (at most once a day). Send /stop to stop all alerts." if row
                  else "That alert no longer exists.")
     elif text == "/stop":
         with db.connect() as c:
             c.execute(update(db.watches).where(db.watches.c.telegram_chat_id == chat_id).values(telegram_chat_id=None))
-        reply = "🛑 Done. You won't get any more Skyward alerts here."
+        reply = "🛑 Done. You won't get any more DodoFare alerts here."
     else:
-        reply = "Hi! Set a price alert on Skyward and tap 'Connect Telegram' to link it here. Send /stop to stop alerts."
+        reply = ("Hi! I'm the DodoFare bot. Set a price alert on DodoFare and tap 'Connect Telegram' "
+                 "to link it here. Send /stop to stop alerts.")
     await asyncio.to_thread(notify.send_telegram, chat_id, reply)
     return {"ok": True}
 
@@ -821,7 +853,21 @@ def alerts_config():
     """Which alert channels are switched on (so the page only offers what works), plus the public
     Travelpayouts affiliate marker so every Aviasales link on the page can carry it."""
     return {"email": notify.email_enabled(), "telegram": notify.telegram_enabled(),
-            "affiliate_marker": travelpayouts.affiliate_marker()}
+            "affiliate_marker": travelpayouts.affiliate_marker(), "modes": alerts.MODE_LABELS}
+
+
+@app.get("/api/qr")
+def qr_code(data: str):
+    """QR code (SVG) for a DodoFare Telegram connect link, so it can be scanned with a phone.
+    Only our own bot's signed deep links are accepted."""
+    if not re.fullmatch(r"https://t\.me/[A-Za-z0-9_]{5,32}\?start=w\d{1,10}_[0-9a-f]{32}", data):
+        raise HTTPException(400, "Unsupported QR content")
+    import io
+
+    import segno
+    buf = io.BytesIO()
+    segno.make(data, error="m").save(buf, kind="svg", scale=6, border=2, dark="#1a1408", light="#f3efe7")
+    return Response(buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "private, max-age=3600"})
 
 
 @app.get("/api/watches")
@@ -846,6 +892,89 @@ def delete_watch(token: str):
         raise HTTPException(400, "Invalid token")
     with db.connect() as c:
         c.execute(delete(db.watches).where(_token_filter([token])))
+
+
+# ---- "Manage my alerts": emailed magic link, works on any device, no sign-in ----
+
+@app.post("/api/manage/request")
+def manage_request(body: ManageRequest, request: Request, background: BackgroundTasks):
+    """Email a private 24-hour link listing all alerts for this address. Always answers the same way,
+    so it can't be used to find out whether an address has alerts."""
+    _rate_limit(request, "manage-request", 5)
+    email = str(body.email).lower()
+    if notify.email_enabled() and alerts.recent_link_requests(email) < 3:
+        with db.connect() as c:
+            has = c.execute(select(func.count()).where(db.watches.c.email == email)).scalar()
+        if has:
+            background.add_task(alerts.send_manage_link, email)
+    return {"ok": True, "message": "If that address has alerts, a link is on its way. Check your inbox."}
+
+
+def _manage_email(x_manage_token: str | None) -> str:
+    email = alerts.email_for_token(x_manage_token)
+    if not email:
+        raise HTTPException(401, "This link has expired. Ask for a new one.")
+    return email
+
+
+@app.get("/api/manage")
+def manage_list(x_manage_token: str | None = Header(default=None)):
+    email = _manage_email(x_manage_token)
+    with db.connect() as c:
+        # opening the link proves the inbox is theirs, so their alerts count as confirmed
+        c.execute(update(db.watches).where(db.watches.c.email == email).values(email_verified=True))
+        ws = db.rows(c.execute(select(db.watches).where(db.watches.c.email == email).order_by(db.watches.c.depart)))
+        out = []
+        for w in ws:
+            out.append(_public_watch(w, ingest.latest_live_price(c, w["route"], w["depart"])))
+    meta = _route_meta(list({w["route"] for w in ws}))
+    for o in out:
+        m = _meta_out(o["route"], meta.get(o["route"]))
+        o["origin_name"], o["dest_name"] = m["origin_name"], m["dest_name"]
+    masked = email[0] + "•••" + email[email.index("@"):]
+    return {"email": masked, "watches": out, "modes": alerts.MODE_LABELS, "telegram": notify.telegram_enabled()}
+
+
+def _owned_watch(c, watch_id: int, email: str) -> dict:
+    rows = db.rows(c.execute(select(db.watches).where(and_(db.watches.c.id == watch_id, db.watches.c.email == email))))
+    if not rows:
+        raise HTTPException(404, "Alert not found")
+    return rows[0]
+
+
+@app.patch("/api/manage/watches/{watch_id}")
+def manage_edit(watch_id: int, body: WatchEdit, x_manage_token: str | None = Header(default=None)):
+    email = _manage_email(x_manage_token)
+    with db.connect() as c:
+        w = _owned_watch(c, watch_id, email)
+        values: dict = {}
+        cur = _clean_currency(body.currency) if body.currency else (w["currency"] or "USD")
+        if body.currency and body.target is None and not body.clear_target and alerts.watch_target_local(w) is not None:
+            # changing currency keeps the same real-world target, converted
+            values["target_local"] = alerts.to_local(alerts.to_usd(alerts.watch_target_local(w), w["currency"] or "USD"), cur)
+        if body.currency:
+            values["currency"] = cur
+        if body.target is not None:
+            values["target_local"], values["target_price"] = body.target, alerts.to_usd(body.target, cur)
+        if body.clear_target:
+            values["target_local"] = values["target_price"] = None
+        if body.modes is not None:
+            has_target = (values.get("target_local", alerts.watch_target_local(w))) is not None
+            values["modes"] = _clean_modes(body.modes, has_target)
+        if body.paused is not None:
+            values["paused"] = body.paused
+        if values:
+            c.execute(update(db.watches).where(db.watches.c.id == watch_id).values(**values))
+        w = _owned_watch(c, watch_id, email)
+    return _public_watch(w)
+
+
+@app.delete("/api/manage/watches/{watch_id}", status_code=204)
+def manage_delete(watch_id: int, x_manage_token: str | None = Header(default=None)):
+    email = _manage_email(x_manage_token)
+    with db.connect() as c:
+        _owned_watch(c, watch_id, email)
+        c.execute(delete(db.watches).where(db.watches.c.id == watch_id))
 
 
 @app.post("/api/watches/check")
@@ -876,6 +1005,10 @@ if os.path.isdir(FRONTEND):
     @app.get("/")
     def index():
         return FileResponse(os.path.join(FRONTEND, "index.html"))
+
+    @app.get("/manage")
+    def manage_page():
+        return FileResponse(os.path.join(FRONTEND, "manage.html"))
 
     @app.get("/how")
     def how_it_works():
