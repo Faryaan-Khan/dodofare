@@ -310,6 +310,7 @@ def status():
             "model_mae": model().mae,
             "model_mape": getattr(model(), "mape", None),
             "model_mae_live": getattr(model(), "mae_live", None),
+            "forecast_eval": getattr(model(), "forecast_eval", None),
             "model_mape_live": getattr(model(), "mape_live", None),
         }
     return cached("status", build)

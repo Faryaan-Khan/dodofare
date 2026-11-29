@@ -343,6 +343,12 @@ def calibrate_synthetic(df: pd.DataFrame) -> pd.DataFrame:
 def retrain() -> FareForecaster:
     df = load_training_frame()
     model = FareForecaster().fit(df)
+    try:  # how well it forecasts real fares a few days ahead (vs. "price stays the same")
+        live = df[df["live"].astype(bool)][["route", "depart", "observed", "price"]] if "live" in df else None
+        model.forecast_eval = model.backtest(live)
+    except Exception as e:
+        log.warning("backtest failed: %s", e)
+        model.forecast_eval = None
     db.save_model(model, len(df))
     return model
 

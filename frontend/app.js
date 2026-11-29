@@ -638,9 +638,9 @@ async function loadStatus() {
     $("hero-chip").textContent = s.live ? "● Live" : "Demo"; $("hero-chip").className = "chip " + (s.live ? "live" : "");
     $("kpi-routes").textContent = s.routes_live ?? "–";
     $("kpi-fares").textContent = new Intl.NumberFormat(undefined, { notation: "compact" }).format(s.rows_by_source?.travelpayouts || 0);
-    const pct = s.model_mape_live ?? s.model_mape;
+    const fe = s.forecast_eval, pct = fe?.mape ?? s.model_mape_live ?? s.model_mape;
     $("s-mae").textContent = pct != null ? `±${(pct * 100).toFixed(1)}%` : "–";
-    $("s-mae").title = s.model_mape_live != null ? "Average miss on real fares the model hadn't seen" : "Average miss on fares the model hadn't seen";
+    $("s-mae").title = fe ? `Forecasting a real fare a few days ahead from its current price: ±${(fe.mape * 100).toFixed(1)}% (~$${fe.mae.toFixed(0)}) over ${fe.n} checks; "price stays the same" misses by ±${(fe.naive_mape * 100).toFixed(1)}%.` : "Average miss on fares the model hadn't seen";
     $("version").textContent = "v" + s.version;
   } catch { $("side-status-title").textContent = "Offline"; }
 }

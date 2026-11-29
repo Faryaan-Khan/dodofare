@@ -88,6 +88,31 @@ class FareForecaster:
         self.model.fit(X, y, sample_weight=w)
         return self
 
+    def backtest(self, live: pd.DataFrame, max_gap_days: int = 14) -> dict | None:
+        """The job DodoFare actually does: given a real fare seen on one day, forecast the same flight's
+        price a few days later. Compares the model with a naive 'price stays the same' baseline.
+        `live` has route, depart, observed, price (real fares only)."""
+        if live is None or live.empty:
+            return None
+        df = live.sort_values(["route", "depart", "observed"]).reset_index(drop=True)
+        prev = df.groupby(["route", "depart"]).shift(1)
+        mask = prev["price"].notna()
+        gap = (pd.to_datetime(df["observed"]) - pd.to_datetime(prev["observed"])).dt.days
+        mask &= gap.between(1, max_gap_days)
+        if mask.sum() < 30:
+            return None
+        cur, before = df[mask].reset_index(drop=True), prev[mask].reset_index(drop=True)
+        base = cur["route"].map(self.bases).fillna(cur["price"]).to_numpy()
+        r_now = self.model.predict(featurize(base, cur["depart"], cur["observed"]))
+        r_prev = self.model.predict(featurize(base, cur["depart"], before["observed"]))
+        pred = before["price"].to_numpy() * np.exp(r_now - r_prev)
+        actual = cur["price"].to_numpy()
+        naive = before["price"].to_numpy()
+        return {"n": int(len(actual)),
+                "mae": float(np.mean(np.abs(pred - actual))), "mape": float(np.mean(np.abs(pred - actual) / actual)),
+                "naive_mae": float(np.mean(np.abs(naive - actual))),
+                "naive_mape": float(np.mean(np.abs(naive - actual) / actual))}
+
     # ---- prediction ----
     def base(self, route: str, fallback: float | None = None) -> float | None:
         return self.bases.get(route, fallback)

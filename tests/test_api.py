@@ -362,6 +362,11 @@ def test_target_sanity_and_live_error_metric(monkeypatch):
                      "price": 100.0 + (i % 17), "is_sale": False, "live": i % 2 == 0})
     m = FareForecaster().fit(pd.DataFrame(rows))
     assert m.mape_live is not None and 0 <= m.mape_live < 1 and m.bases["A-B"] > 0
+    # backtest: the same flight seen on consecutive days, forecast from its earlier price
+    live = pd.DataFrame([{"route": "A-B", "depart": TODAY + dt.timedelta(days=40 + k), "observed": TODAY - dt.timedelta(days=j),
+                          "price": 100.0 + k + j} for k in range(10) for j in range(5)])
+    ev = m.backtest(live)
+    assert ev["n"] == 40 and 0 <= ev["mape"] < 0.5 and ev["naive_mae"] > 0
 
 
 def test_affiliate_marker_exposed_only_when_valid(monkeypatch):
