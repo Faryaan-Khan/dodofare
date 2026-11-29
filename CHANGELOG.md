@@ -23,6 +23,8 @@ All notable changes to DodoFare (called Skyward up to v2.2.1). Versions follow [
 - Copy now matches reality: watched and busy routes are checked about every 2 minutes.
 - Dependencies updated (pandas 3, numpy 2.5, pytest 9, pydantic 2.14, psycopg 3.3, uvicorn 0.54, CI actions).
 - New DodoFare screenshots; older Skyward screenshots kept as history.
+- The GitHub repository is now Faryaan-Khan/dodofare (old skyward links redirect).
+
 ## [2.3.0] - 2026-11-30
 
 ### Added

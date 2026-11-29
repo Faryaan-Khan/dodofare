@@ -7,15 +7,15 @@
 <sub>Formerly Skyward. The repository and live-site addresses keep the old name so existing links keep working.</sub>
 
 [![Live demo](https://img.shields.io/badge/live%20demo-skyward--tv5y.onrender.com-2ecc8f?style=flat-square)](https://skyward-tv5y.onrender.com)
-[![CI](https://img.shields.io/github/actions/workflow/status/Faryaan-Khan/skyward/ci.yml?branch=main&label=tests&style=flat-square)](https://github.com/Faryaan-Khan/skyward/actions/workflows/ci.yml)
-[![Price refresh](https://img.shields.io/github/actions/workflow/status/Faryaan-Khan/skyward/refresh.yml?branch=main&label=price%20refresh&style=flat-square)](https://github.com/Faryaan-Khan/skyward/actions/workflows/refresh.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/Faryaan-Khan/dodofare/ci.yml?branch=main&label=tests&style=flat-square)](https://github.com/Faryaan-Khan/dodofare/actions/workflows/ci.yml)
+[![Price refresh](https://img.shields.io/github/actions/workflow/status/Faryaan-Khan/dodofare/refresh.yml?branch=main&label=price%20refresh&style=flat-square)](https://github.com/Faryaan-Khan/dodofare/actions/workflows/refresh.yml)
 ![Python](https://img.shields.io/badge/python-3.12-3776ab?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169e1?style=flat-square&logo=postgresql&logoColor=white)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-f7931e?style=flat-square&logo=scikitlearn&logoColor=white)
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue?style=flat-square)](LICENSE)
 
-[**Open the live site →**](https://skyward-tv5y.onrender.com) &nbsp;·&nbsp; [Releases](https://github.com/Faryaan-Khan/skyward/releases) &nbsp;·&nbsp; [Engineering docs](docs/engineering/README.md) &nbsp;·&nbsp; [Security](SECURITY.md)
+[**Open the live site →**](https://skyward-tv5y.onrender.com) &nbsp;·&nbsp; [Releases](https://github.com/Faryaan-Khan/dodofare/releases) &nbsp;·&nbsp; [Engineering docs](docs/engineering/README.md) &nbsp;·&nbsp; [Security](SECURITY.md)
 
 <img src="docs/dodofare-dark.png" alt="DodoFare dashboard at night: flight search, great-circle route on a globe, predicted price drops" width="820">
 
@@ -239,7 +239,7 @@ CHANGELOG.md     release notes per version
 ## Versions
 
 Releases follow [semantic versioning](https://semver.org) and are listed on the
-[Releases page](https://github.com/Faryaan-Khan/skyward/releases); see [CHANGELOG.md](CHANGELOG.md).
+[Releases page](https://github.com/Faryaan-Khan/dodofare/releases); see [CHANGELOG.md](CHANGELOG.md).
 
 ## Roadmap
 

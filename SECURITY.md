@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 Please report security issues privately through GitHub's
-[security advisories](https://github.com/Faryaan-Khan/skyward/security/advisories/new)
+[security advisories](https://github.com/Faryaan-Khan/dodofare/security/advisories/new)
 rather than a public issue. I aim to respond within a few days.
 
 ## How DodoFare is protected
