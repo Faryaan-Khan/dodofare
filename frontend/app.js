@@ -166,6 +166,7 @@ function updateDateInputs() {
   $("month").required = !exact; $("date").required = exact;
   const ret = state.trip === "return";
   $("ret-month").required = ret && !exact; $("ret-date").required = ret && exact;
+  $("stay-field").hidden = !(ret && !exact);   // exact dates already fix the length of stay
   $("depart-label").textContent = exact ? "Departure date" : "Departure month";
   $("depart-label").htmlFor = exact ? "date" : "month";
   $("ret-label").textContent = exact ? "Return date" : "Return month";
@@ -181,6 +182,7 @@ function updateDateInputs() {
 }
 document.querySelectorAll("[data-trip]").forEach((b) => b.addEventListener("click", () => { setTrip(b.dataset.trip); if (state.route) runSearch(); }));
 document.querySelectorAll("[data-when]").forEach((b) => b.addEventListener("click", () => { setWhen(b.dataset.when); if (state.route) runSearch(); }));
+$("stay").addEventListener("change", () => { if (state.route && state.trip === "return") runSearch(); });
 
 /* ================= place autocomplete ================= */
 function autocomplete(input) {
@@ -279,6 +281,8 @@ async function initGlobe() {
     .onGlobeClick(({ lat, lng }) => pickNearest(lat, lng))
     .onLabelClick((l) => openPop(G.airports.find((a) => a.code === l.code) || l));
   world.renderer().setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // dragging the globe closes the airport card (a plain tap on an airport opens it again straight after)
+  world.controls().addEventListener("start", () => { if (!$("globe-pop").hidden) closePop(); });
   globeTheme();
   const ctl = world.controls();
   Object.assign(ctl, { autoRotate: true, autoRotateSpeed: 0.35, enableDamping: true, dampingFactor: 0.08, minDistance: 140, maxDistance: 520, zoomSpeed: 0.6 });
@@ -339,6 +343,11 @@ function openPop(a) {
   G.world.controls().autoRotate = false;
 }
 function closePop() { $("globe-pop").hidden = true; G.picked = null; }
+// the airport card closes when you click or tap anywhere else, press Esc, or start dragging the globe
+document.addEventListener("pointerdown", (e) => {
+  if (!$("globe-pop").hidden && !$("globe-pop").contains(e.target) && !$("globe").contains(e.target)) closePop();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("globe-pop").hidden) closePop(); });
 for (const [id, field] of [["pop-from", "from"], ["pop-to", "to"]]) {
   $(id).addEventListener("click", () => {
     const a = G.picked; if (!a) return;
@@ -395,7 +404,9 @@ async function runReturnSearch(o, d, { silent = false } = {}) {
   history.replaceState(null, "", `?from=${o}&to=${d}&trip=return&${exact ? "date" : "month"}=${dep}&ret=${ret}`);
   if (!silent) { ["s-cheapest", "s-typical", "s-call"].forEach((id) => $(id).classList.add("loading")); $("return-body").innerHTML = `<tr><td colspan="6" class="empty">Searching…</td></tr>`; }
   try {
-    const r = await api(`/api/search-return?origin=${o}&destination=${d}&depart=${dep}&ret=${ret}`);
+    const [lo, hi] = ($("stay").value || "2-60").split("-");
+    const stay = exact ? "" : `&min_nights=${encodeURIComponent(lo)}&max_nights=${encodeURIComponent(hi)}`;
+    const r = await api(`/api/search-return?origin=${o}&destination=${d}&depart=${dep}&ret=${ret}${stay}`);
     state.ret = r;
     if (!$("from").dataset.name || $("from").dataset.name === o) setPlace($("from"), o, r.route.origin_name);
     if (!$("to").dataset.name || $("to").dataset.name === d) setPlace($("to"), d, r.route.dest_name);
@@ -407,15 +418,40 @@ async function runReturnSearch(o, d, { silent = false } = {}) {
 }
 function renderReturns() {
   const r = state.ret; if (!r || state.trip !== "return") return;
-  const rt = r.route, best = r.trips[0];
+  const rt = r.route, best = r.trips[0], combo = (r.combos || [])[0];
+  const comboWins = combo && (!best || combo.price < best.price);
   $("t-from").textContent = rt.origin_name; $("t-to").textContent = rt.dest_name;
-  $("t-sub").textContent = `${rt.origin} ⇄ ${rt.dest} · return trip · ${r.trips.length} options`;
-  $("s-cheapest").textContent = best ? money(best.price) : "–";
-  $("s-cheapest-date").textContent = best ? `${fmtDate(best.depart)} → ${fmtDate(best.return)} · ${airlineName(best.carrier)}` : "no return fares cached yet";
-  if (best) $("s-cheapest-link").href = withMarker(safeUrl(best.link)) || RETURN_PROVIDERS[0].url(rt.origin, rt.dest, best.depart, best.return); else $("s-cheapest-link").removeAttribute("href");
+  const stayTxt = r.exact ? `exactly ${fmtDate(r.depart)} → ${fmtDate(r.return)}` : `${r.min_nights}${r.max_nights >= 60 ? "+" : `–${r.max_nights}`} nights`;
+  $("t-sub").textContent = `${rt.origin} ⇄ ${rt.dest} · return trip · ${stayTxt} · ${r.trips.length + (r.combos || []).length} options`;
+  if (comboWins) {
+    $("s-cheapest").textContent = money(combo.price);
+    $("s-cheapest-date").textContent = `${fmtDate(combo.depart)} → ${fmtDate(combo.return)} · two one-ways (${airlineName(combo.out.carrier)} + ${airlineName(combo.back.carrier)})`;
+    $("s-cheapest-link").href = withMarker(safeUrl(combo.out.link)) || aviasalesUrl(rt.origin, rt.dest, combo.depart);
+  } else {
+    $("s-cheapest").textContent = best ? money(best.price) : "–";
+    $("s-cheapest-date").textContent = best ? `${fmtDate(best.depart)} → ${fmtDate(best.return)} · ${airlineName(best.carrier)}` : "no return fares cached yet";
+    if (best) $("s-cheapest-link").href = withMarker(safeUrl(best.link)) || RETURN_PROVIDERS[0].url(rt.origin, rt.dest, best.depart, best.return); else $("s-cheapest-link").removeAttribute("href");
+  }
   $("s-typical").textContent = r.airlines.length ? String(r.airlines.length) : "–";
   $("s-typical").nextElementSibling.textContent = "airlines found";
-  $("s-call").textContent = "–"; $("s-call").className = ""; $("s-call-sub").textContent = "forecasts are one-way only";
+  const fc = r.forecast;
+  $("s-call").textContent = fc ? fc.action : "–"; $("s-call").className = fc ? fc.action : "";
+  $("s-call-sub").textContent = fc
+    ? `both legs: out ${fc.out.action}, back ${fc.back.action} · now ${money(fc.total_now)}, low ~${money(fc.total_expected_low)}`
+    : "needs live one-way prices both ways";
+  $("returns-intro").textContent = r.exact
+    ? `Every round-trip fare we have for exactly these dates, cheapest first, even if it isn't cheap. Click a price to open that trip.`
+    : `Real round-trip fares with a stay of ${stayTxt}, cheapest first. Click a price to open that exact trip, or use Compare for other sites.`;
+  $("stay-chips").hidden = !(r.by_stay || []).length;
+  $("stay-chips").innerHTML = (r.by_stay || []).map((s) => `<a class="stay-chip" href="${esc(withMarker(safeUrl(s.link)) || RETURN_PROVIDERS[0].url(rt.origin, rt.dest, s.depart, s.return))}" target="_blank" rel="noopener sponsored">
+      <small>${esc(s.label)}</small><b>${money(s.price)} ↗</b><span>${fmtDate(s.depart)} → ${fmtDate(s.return)} · ${s.nights} nights</span></a>`).join("");
+  $("combos").hidden = !(r.combos || []).length;
+  const leg = (l, from, to) => `<a class="price" href="${esc(withMarker(safeUrl(l.link)) || aviasalesUrl(from, to, l.date))}" target="_blank" rel="noopener sponsored" title="Book this leg">
+      ${fmtDay(l.date)} · ${esc(airlineName(l.carrier))} · ${money(l.price)} ↗</a>`;
+  $("combo-body").innerHTML = (r.combos || []).map((x) => `<tr>
+      <td>${leg(x.out, rt.origin, rt.dest)}</td><td>${leg(x.back, rt.dest, rt.origin)}</td><td>${x.nights}</td>
+      <td><b>${money(x.price)}</b></td>
+      <td>${x.saving_vs_return == null ? "–" : x.saving_vs_return > 0 ? `<span class="chip good">save ${money(x.saving_vs_return)}</span>` : `<span class="muted">${money(-x.saving_vs_return)} more</span>`}</td></tr>`).join("");
   const a = best ? best.depart : (r.depart.length === 10 ? r.depart : `${r.depart}-15`);
   const b = best ? best.return : (r.return.length === 10 ? r.return : `${r.return}-15`);
   $("hero-providers").innerHTML = returnProviderLinks(rt.origin, rt.dest, a, b, best?.link, best?.carrier);
@@ -589,12 +625,27 @@ async function loadDrops() {
   try { state.drops = await api("/api/drops?limit=8"); } catch { state.drops = []; }
   renderDrops();
 }
+const DROP_GROUPS = {
+  drop: ["Expected to drop", "The model expects these to get cheaper before departure"],
+  near: ["Closest to a drop", "Small dips expected: worth watching rather than waiting for"],
+  buy_now: ["Best time to buy", "No cheaper day expected, and at or below the route's usual price"],
+};
 function renderDrops() {   // predictions: open in DodoFare (they can't be bought at that price yet)
   const list = state.drops || [];
-  $("drop-list").innerHTML = list.length ? list.map((x) => `<li class="hot click" data-route="${esc(x.route)}" data-date="${esc(x.depart)}" title="Model forecast: open in DodoFare">
-      <span><b>${esc(x.origin_name)} → ${esc(x.dest_name)}</b><small>Departs ${fmtDate(x.depart)} · best to buy ~${fmtDate(x.best_buy_date)}</small></span>
-      <span class="right"><span class="price-move"><s>${money(x.price)}</s> ${money(x.predicted_price)}</span><span class="chip gold">▼ ${x.drop_pct}%</span></span></li>`).join("")
-    : `<li class="empty">No significant drops predicted right now.</li>`;
+  let html = "", last = null;
+  for (const x of list) {
+    const kind = x.kind || "drop";
+    if (kind !== last) { html += `<li class="group" title="${esc(DROP_GROUPS[kind][1])}">${esc(DROP_GROUPS[kind][0])}</li>`; last = kind; }
+    const conf = x.confidence ? `<span class="conf ${esc(x.confidence)}" title="How sure the model is, given its measured error on real fares">${esc(x.confidence)} confidence</span>` : "";
+    const right = kind === "buy_now"
+      ? `<span class="right"><span class="price-move">${money(x.price)}</span><span class="chip good">${x.vs_typical_pct < 0 ? `${Math.abs(x.vs_typical_pct)}% below usual` : "usual price"}</span></span>`
+      : `<span class="right"><span class="price-move"><s>${money(x.price)}</s> ${money(x.predicted_price)}</span><span class="chip gold">▼ ${x.drop_pct}%</span></span>`;
+    const sub = kind === "buy_now" ? `Departs ${fmtDate(x.depart)} · prices expected to hold or rise`
+      : `Departs ${fmtDate(x.depart)} · best to buy ~${fmtDate(x.best_buy_date)} ${conf}`;
+    html += `<li class="hot click" data-route="${esc(x.route)}" data-date="${esc(x.depart)}" title="Model forecast: open in DodoFare">
+      <span><b>${esc(x.origin_name)} → ${esc(x.dest_name)}</b><small>${sub}</small></span>${right}</li>`;
+  }
+  $("drop-list").innerHTML = html || `<li class="empty">No live prices to forecast yet. Search a route and it will appear here.</li>`;
 }
 async function loadDeals() {
   try { state.deals = await api("/api/deals?limit=10"); } catch { state.deals = []; }
@@ -706,6 +757,9 @@ $("watch").addEventListener("submit", async (e) => {
     loadWatches();
     if (w.telegram_link) showTelegramQR(w.telegram_link); else $("qr-panel").hidden = true;
     toast(w.email_confirmation_sent ? "Almost done: check your inbox and confirm the alert." :
+      w.telegram_connected ? "Alert set. Your email is confirmed and Telegram is already connected, so you're all set." :
+      w.email_already_confirmed ? (w.telegram_link ? "Alert set (your email is already confirmed). Scan the QR code to add Telegram." :
+        "Alert set. Your email is already confirmed, so there's nothing to confirm; we've emailed you a receipt.") :
       telegram ? "Scan the QR code with your phone and press Start in Telegram." : `Watching ${state.route} on ${fmtDay(w.depart)}`);
   } catch (err) { toast(err.message); }
 });

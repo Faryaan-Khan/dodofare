@@ -59,11 +59,27 @@
     const data = await call("GET", "/api/manage");
     MODES = data.modes;
     $("who").textContent = `Alerts for ${data.email}. This page is private to you; don't share the link.`;
+    $("tg-status").hidden = !data.telegram;
+    $("tg-status").innerHTML = data.telegram_connected
+      ? `<span class="chip good">Telegram connected</span> <span class="muted small">All alerts for this email, including new ones, also go to your Telegram.</span>
+         <button class="btn ghost sm" type="button" id="tg-unlink">Disconnect Telegram</button>`
+      : `<span class="chip">Telegram not connected</span> <span class="muted small">Use "Connect Telegram" on any alert below once; after that, every alert for this email goes there too.</span>`;
     $("list").innerHTML = data.watches.length ? data.watches.map(card).join("")
       : `<div class="how-card"><p>You have no active alerts. <a href="/">Search a flight</a> and press "Watch this trip".</p></div>`;
     window.enhanceNumberInputs && window.enhanceNumberInputs($("list"));
     show("list-wrap");
   }
+
+  $("tg-status").addEventListener("click", async (e) => {
+    const btn = e.target.closest("#tg-unlink"); if (!btn) return;
+    if (!btn.dataset.armed) {
+      btn.dataset.armed = "1"; btn.textContent = "Tap again to disconnect";
+      setTimeout(() => { delete btn.dataset.armed; btn.textContent = "Disconnect Telegram"; }, 3000);
+      return;
+    }
+    try { await call("DELETE", "/api/manage/telegram"); toast("Telegram disconnected"); load(); }
+    catch (err) { if (err.message !== "expired") toast(err.message); }
+  });
 
   $("list").addEventListener("click", async (e) => {
     const btn = e.target.closest("button[data-act]"); if (!btn) return;

@@ -128,7 +128,9 @@ def test_alerts_double_opt_in_no_spam_and_unsubscribe(monkeypatch):
         before = len(sent)
         w2 = c.post("/api/watches", json={"route": "KUL-SIN", "depart": nxt.isoformat(), "modes": ["lowest"],
                                           "email": "someone@example.com"}).json()
-        assert not w2["email_confirmation_sent"] and len(sent) == before
+        # ...just a short "alert set" receipt instead
+        assert not w2["email_confirmation_sent"] and w2["email_already_confirmed"]
+        assert len(sent) == before + 1 and sent[-1][1].startswith("Alert set")
 
         # bad input is rejected
         assert c.post("/api/watches", json={"route": "KUL-SIN", "depart": nxt.isoformat(), "email": "not-an-email"}).status_code == 422
@@ -430,6 +432,100 @@ def test_telegram_connect_and_webhook_security(monkeypatch):
         assert "Hi!" in replies[-1][1]
         c.post("/api/telegram/webhook", json={"message": {"chat": {"id": 555}, "text": "/stop"}}, headers=hdr)
         assert not c.get(f"/api/watches?tokens={w['token']}").json()["watches"][0]["has_telegram"]
+
+
+def test_telegram_paired_with_email_after_confirmation(monkeypatch):
+    from app import alerts, notify, security
+    replies, mails = [], []
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:test")
+    monkeypatch.setattr(notify, "bot_username", lambda: "DodoFareTestBot")
+    monkeypatch.setattr(notify, "email_enabled", lambda: True)
+    monkeypatch.setattr(notify, "send_email", lambda to, subject, *a, **k: mails.append((to, subject)) or True)
+    monkeypatch.setattr(notify, "send_telegram", lambda chat, text, buttons=None: replies.append((chat, text)) or True)
+    monkeypatch.setattr(alerts, "rates", lambda: RATES)
+    from app import main as main_mod
+    main_mod._hits.clear()   # earlier tests used up this test client's alert-creation rate limit
+    hdr = {"X-Telegram-Bot-Api-Secret-Token": security.telegram_secret("123:test")}
+    d1, d2 = (TODAY + dt.timedelta(days=50)).isoformat(), (TODAY + dt.timedelta(days=60)).isoformat()
+    with TestClient(app) as c:
+        w = c.post("/api/watches", json={"route": "PEN-BKK", "depart": d1, "currency": "MYR", "target": 500, "telegram": True,
+                                         "modes": ["target", "best_time", "lowest", "weekly"], "email": "pair@example.com"}).json()
+        assert w["email_confirmation_sent"] and not w["telegram_connected"]
+        start = w["telegram_link"].split("start=")[1]
+        c.post("/api/telegram/webhook", json={"message": {"chat": {"id": 9001}, "text": f"/start {start}"}}, headers=hdr)
+        msg = replies[-1][1]
+        # every chosen alert type and the real limits are listed; pairing waits for the email confirmation
+        assert "RM500" in msg and "best time to buy" in msg and "lowest price" in msg and "weekly" in msg
+        assert "once a week" in msg and "Once you confirm" in msg
+        assert alerts.linked_chat("pair@example.com") is None
+        c.get(f"/api/watches/confirm?w={w['id']}&s={security.sign('confirm', w['id'])}")
+        assert alerts.linked_chat("pair@example.com") == "9001"
+        # a new alert for the same address goes to Telegram straight away: no QR, no re-linking
+        w2 = c.post("/api/watches", json={"route": "KUL-SIN", "depart": d2, "modes": ["lowest"], "telegram": True,
+                                          "email": "pair@example.com"}).json()
+        assert w2["telegram_connected"] and w2["telegram_link"] is None and w2["email_already_confirmed"]
+        assert mails[-1][1].startswith("Alert set")
+        assert c.get(f"/api/watches?tokens={w2['token']}").json()["watches"][0]["has_telegram"]
+        # the manage page shows it and can unlink it
+        link = alerts.create_manage_link("pair@example.com", alerts.MANAGE_TTL_REQUEST)
+        tok = {"X-Manage-Token": link.split("#t=")[1]}
+        assert c.get("/api/manage", headers=tok).json()["telegram_connected"]
+        assert c.delete("/api/manage/telegram", headers=tok).status_code == 204
+        got = c.get("/api/manage", headers=tok).json()
+        assert not got["telegram_connected"] and not any(x["has_telegram"] for x in got["watches"])
+
+
+def test_return_trips_stay_combos_and_forecast(monkeypatch):
+    from app.sources import travelpayouts as tp
+    nxt = (TODAY.replace(day=1) + dt.timedelta(days=32)).replace(day=20)
+    trips = [{"depart": nxt, "return": nxt, "price": 200.0, "carrier": "AK", "transfers": 0, "return_transfers": 0, "link": None},
+             {"depart": nxt, "return": nxt + dt.timedelta(days=1), "price": 210.0, "carrier": "AK", "transfers": 0, "return_transfers": 0, "link": None},
+             {"depart": nxt, "return": nxt + dt.timedelta(days=3), "price": 260.0, "carrier": "MH", "transfers": 0, "return_transfers": 0, "link": None},
+             {"depart": nxt - dt.timedelta(days=7), "return": nxt, "price": 300.0, "carrier": "MH", "transfers": 0, "return_transfers": 0, "link": None}]
+    monkeypatch.setattr(tp, "fetch_return", lambda o, d, a, b, **k: [
+        t for t in trips if (len(a) == 7 or t["depart"].isoformat() == a) and (len(b) == 7 or t["return"].isoformat() == b)])
+
+    def two_way_fetch(origin, dest, month, client=None):
+        y, m = map(int, month.split("-"))
+        return [{"depart": dt.date(y, m, 20), "price": 42.0 if origin == "KUL" else 55.0, "carrier": "AK" if origin == "KUL" else "OD",
+                 "flight_number": "1", "transfers": 0, "link": "https://www.aviasales.com/search/x"},
+                {"depart": dt.date(y, m, 27), "price": 61.0, "carrier": "OD", "flight_number": "2", "transfers": 0,
+                 "link": "https://www.aviasales.com/search/y"}]
+    with TestClient(app) as c:
+        for r in ("KUL-PEN", "PEN-KUL"):
+            ingest.fetch_route_month(r, nxt.strftime("%Y-%m"), fetcher=two_way_fetch)
+        # whole month: same-day and next-day returns are dropped by the default 2-night minimum
+        m = c.get(f"/api/search-return?origin=KUL&destination=PEN&depart={nxt:%Y-%m}&ret={nxt:%Y-%m}").json()
+        assert all(t["nights"] >= 2 for t in m["trips"]) and m["min_nights"] == 2
+        assert {s["label"] for s in m["by_stay"]} == {"Weekend", "About a week"}
+        # mix and match: out on AK, back on OD, as two one-ways, cheaper than any round trip found
+        cmb = m["combos"][0]
+        assert cmb["out"]["carrier"] == "AK" and cmb["back"]["carrier"] == "OD" and cmb["mixed"]
+        assert cmb["price"] == 42.0 + 61.0 and cmb["nights"] == 7 and cmb["saving_vs_return"] > 0
+        assert cmb["out"]["link"] and cmb["back"]["link"]
+        # forecast for both legs plus the total
+        fc = m["forecast"]
+        assert fc and fc["out"]["route"] == "KUL-PEN" and fc["back"]["route"] == "PEN-KUL"
+        assert fc["total_now"] == 103.0 and fc["action"] in ("BUY", "WAIT")
+        # exact dates: that exact trip is shown even when it isn't cheap
+        e = c.get(f"/api/search-return?origin=KUL&destination=PEN&depart={nxt.isoformat()}"
+                  f"&ret={(nxt + dt.timedelta(days=3)).isoformat()}").json()
+        assert e["exact"] and [t["price"] for t in e["trips"]] == [260.0] and e["by_stay"] == []
+        # a custom minimum stay is respected
+        s = c.get(f"/api/search-return?origin=KUL&destination=PEN&depart={nxt:%Y-%m}&ret={nxt:%Y-%m}&min_nights=5").json()
+        assert all(t["nights"] >= 5 for t in s["trips"]) and all(x["nights"] >= 5 for x in s["combos"])
+
+
+def test_drops_panel_is_never_empty_when_there_are_live_prices():
+    with TestClient(app) as c:
+        ingest.fetch_route_month("KUL-SIN", (TODAY + dt.timedelta(days=40)).strftime("%Y-%m"), fetcher=fake_fetch)
+        from app import main as main_mod
+        main_mod._cache.clear()
+        got = c.get("/api/drops").json()
+        assert isinstance(got, list) and len(got) >= 1
+        for d in got:
+            assert d["kind"] in ("drop", "near", "buy_now")
+            assert d["kind"] == "buy_now" or d["confidence"] in ("high", "medium", "low")
 
 
 def test_security_headers_rate_limit_and_body_cap():

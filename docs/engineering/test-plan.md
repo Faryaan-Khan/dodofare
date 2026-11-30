@@ -26,7 +26,8 @@ tagged only after live verification.
 | FR-9 Auto refresh | `test_compare_airlines_fast_refresh_and_background`, `test_refresh_lock_runs_once_per_interval` |
 | FR-10 BUY / WAIT forecast | `test_end_to_end`, `test_model_drop_outlook_and_new_route` |
 | FR-11 New-route forecasts | `test_worldwide_search_any_route`, `test_model_drop_outlook_and_new_route` |
-| FR-12 Predicted drops | `test_worldwide_search_any_route`, `test_model_drop_outlook_and_new_route` |
+| FR-12 Predicted drops (never empty, confidence) | `test_worldwide_search_any_route`, `test_model_drop_outlook_and_new_route`, `test_drops_panel_is_never_empty_when_there_are_live_prices` |
+| FR-30 Return-trip model call | `test_return_trips_stay_combos_and_forecast` |
 | FR-13 Deals | `test_live_ingest_and_endpoints` |
 | FR-14 Popular this week | `test_weekly_popular_routes` |
 | FR-15 Honest error metric | `test_target_sanity_and_live_error_metric` |
@@ -39,6 +40,8 @@ tagged only after live verification.
 | FR-22 Stop / manage links | `test_alerts_double_opt_in_no_spam_and_unsubscribe`, `test_alert_in_users_currency_end_to_end` |
 | FR-23 Magic link | `test_manage_alerts_magic_link` |
 | FR-24 Telegram QR / email button | `test_telegram_qr_and_confirmation_email_button`, `test_telegram_connect_and_webhook_security` |
+| FR-32 / FR-33 / FR-34 Stay length, exact dates, mix and match | `test_return_trips_stay_combos_and_forecast` |
+| FR-35 / FR-36 Telegram paired with email, receipt, connect message | `test_telegram_paired_with_email_after_confirmation`, `test_alerts_double_opt_in_no_spam_and_unsubscribe` |
 | FR-25 How it works page | `test_how_it_works_page` |
 | NFR-3 Single-runner jobs | `test_refresh_lock_runs_once_per_interval` |
 | NFR-4 Bounded API use | `test_worldwide_search_any_route` (repeat search not refetched) |

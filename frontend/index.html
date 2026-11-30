@@ -7,13 +7,13 @@
 <title>DodoFare · Worldwide flight prices & forecasts</title>
 <meta name="description" content="Search flights worldwide, see live prices in your currency, compare booking sites, and let machine learning tell you when prices will drop.">
 <meta name="color-scheme" content="dark light">
-<script src="/static/theme.js?v=2.4.1.1"></script>
+<script src="/static/theme.js?v=2.5.0"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha256-dEAdc43T4D7l37O2hBIQ/ixOrYqWDEARykugt4qf2PM=" crossorigin="anonymous" defer></script>
-<link rel="stylesheet" href="/static/styles.css?v=2.4.1.1">
+<link rel="stylesheet" href="/static/styles.css?v=2.5.0">
 </head>
 <body>
 <div class="app">
@@ -113,6 +113,17 @@
               <input id="ret-month" type="month">
               <input id="ret-date" type="date" hidden>
             </div>
+            <div class="field" id="stay-field" hidden>
+              <label for="stay">Stay</label>
+              <select id="stay">
+                <option value="2-60" selected>2+ nights</option>
+                <option value="2-3">Weekend (2–3 nights)</option>
+                <option value="5-9">About a week (5–9)</option>
+                <option value="12-16">About two weeks (12–16)</option>
+                <option value="17-60">Longer (17+)</option>
+                <option value="0-60">Any, even same day</option>
+              </select>
+            </div>
             <button class="btn gold" type="submit">Search</button>
           </div>
         </form>
@@ -149,7 +160,7 @@
 
       <div class="side-col">
         <div class="card" id="drops">
-          <div class="card-head"><span class="eyebrow">Predicted price drops</span><span class="muted small">ML forecast</span></div>
+          <div class="card-head"><span class="eyebrow">Predicted price drops</span><span class="muted small">ML forecast · drops, near-drops, buy now</span></div>
           <ul class="flight-list" id="drop-list"><li class="empty">Loading…</li></ul>
         </div>
         <div class="card">
@@ -166,8 +177,20 @@
         <span class="eyebrow">Return trips</span>
         <small class="muted" id="returns-note"></small>
       </div>
-      <p class="muted small">Real round-trip fares, cheapest first. Click a price to open that exact trip, or use Compare for other sites.
-        Price forecasts are for one-way fares, so they aren't shown here.</p>
+      <p class="muted small" id="returns-intro">Real round-trip fares, cheapest first. Click a price to open that exact trip, or use Compare for other sites.</p>
+      <div class="stay-chips" id="stay-chips" hidden></div>
+      <div id="combos" hidden>
+        <h3 class="sub-head">Mix and match <small class="muted">two one-way tickets, any airline each way</small></h3>
+        <p class="muted small">Book each leg separately. It's often cheaper, but the two tickets aren't connected: if the first flight
+          changes, the airline of the second one doesn't have to help.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Out</th><th>Back</th><th>Nights</th><th>Total</th><th>vs. best return</th></tr></thead>
+            <tbody id="combo-body"></tbody>
+          </table>
+        </div>
+        <h3 class="sub-head">Round-trip tickets</h3>
+      </div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Depart</th><th>Return</th><th>Price</th><th>Airline</th><th>Stops (out / back)</th><th>Book</th></tr></thead>
@@ -268,8 +291,8 @@
   </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/static/airlines.js?v=2.4.1.1" defer></script>
-<script src="/static/inputs.js?v=2.4.1.1" defer></script>
-<script src="/static/app.js?v=2.4.1.1" defer></script>
+<script src="/static/airlines.js?v=2.5.0" defer></script>
+<script src="/static/inputs.js?v=2.5.0" defer></script>
+<script src="/static/app.js?v=2.5.0" defer></script>
 </body>
 </html>

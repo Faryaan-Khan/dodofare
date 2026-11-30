@@ -487,3 +487,32 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
 .steppers button { flex: 1; border: 1px solid rgba(201,169,107,.35); background: var(--gold-soft); color: var(--gold); font-size: 8px; line-height: 1; border-radius: 5px; cursor: pointer; padding: 0; transition: background .15s, color .15s; }
 .steppers button:hover { background: linear-gradient(180deg, var(--gold-2), var(--gold)); color: var(--gold-ink); }
 @media (max-width: 760px) { .search-dates { grid-template-columns: 1fr; } .search-dates:has(#ret-field[hidden]) { grid-template-columns: 1fr; } }
+
+/* ===== v2.5: stay length, return options, price outlook, Telegram status ===== */
+.field select {
+  background: var(--bg); border: 1px solid var(--line-2); color: var(--text); padding: 11px 12px; border-radius: 10px;
+  outline: none; width: 100%; color-scheme: inherit;
+}
+.field select:focus { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
+.search-dates { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.search-dates > .field { flex: 1 1 190px; }
+.search-dates > #stay-field { flex: 0 1 190px; }
+.search-dates > .btn { flex: none; }
+.flight-list li.group { padding: 12px 0 4px; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); border-bottom: 0; cursor: help; }
+.flight-list li.group::before { display: none; }
+.conf { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 99px; font-size: 10.5px; border: 1px solid var(--line-2); }
+.conf.high { color: var(--gold-2); border-color: var(--gold); }
+.conf.medium { color: var(--text-2); }
+.conf.low { color: var(--muted); }
+.stay-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 8px 0 16px; }
+.stay-chip { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--card-2); border: 1px solid var(--line); color: var(--text); }
+.stay-chip:hover { border-color: var(--gold); color: var(--text); }
+.stay-chip small { color: var(--muted); font-size: 11px; letter-spacing: .04em; }
+.stay-chip b { color: var(--gold-2); font-size: 18px; }
+[data-theme="light"] .stay-chip b { color: var(--gold); }
+.stay-chip span { color: var(--muted); font-size: 12px; }
+.sub-head { font-size: 14px; font-weight: 600; margin: 18px 0 6px; }
+.sub-head small { font-weight: 400; font-size: 12px; margin-left: 6px; }
+.tg-status { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 18px; padding: 12px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+.tg-status .btn { margin-left: auto; }
+@media (max-width: 760px) { .search-dates > .field, .search-dates > #stay-field { flex: 1 1 100%; } .search-dates > .btn { width: 100%; } }

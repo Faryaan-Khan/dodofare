@@ -2,6 +2,28 @@
 
 All notable changes to DodoFare (called Skyward up to v2.2.1). Versions follow [semantic versioning](https://semver.org).
 
+## [2.5.0] - 2026-11-30
+
+### Added
+- **Return trips, properly**:
+  - a stay-length picker for whole-month searches (default 2+ nights, no more same-day "returns");
+  - the best trip for each stay (weekend, about a week, about two weeks, longer);
+  - exact dates always show the fares for exactly those dates, even if they aren't cheap.
+- **Mix and match**: two one-way tickets, possibly on different airlines (e.g. out on AirAsia, back on Batik Air),
+  when that's cheaper than a return ticket, with a booking link for each leg and the saving shown.
+- **Model call for return trips**: BUY/WAIT for each leg plus the total now and the expected low.
+- **Telegram paired with your email**: connect once; after the email is confirmed, every current and future alert
+  for that address also goes to Telegram. If you connect before confirming, the pairing waits for the confirmation.
+  The Manage page shows "Telegram connected" with a Disconnect button.
+- **"Alert set" receipt email** when your address is already confirmed (instead of silence).
+
+### Changed
+- **Predicted drops is never empty while live prices exist**: drops with a confidence label (based on the forecast's
+  measured error), then "closest to a drop", then "best time to buy" picks; the scan covers every live route and
+  dates 1–43 weeks out.
+- The Telegram "Connected" message lists every alert type you chose and the real limits.
+- The airport card on the globe closes when you click elsewhere, press Esc or drag the globe.
+- How it works and the requirements (FR-12, FR-30, FR-32 to FR-36) are updated.
 ## [2.4.1] - 2026-11-30
 
 ### Changed

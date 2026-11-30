@@ -26,6 +26,7 @@ import time
 from urllib.parse import quote
 from contextlib import asynccontextmanager
 
+import numpy as np
 import pandas as pd
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.gzip import GZipMiddleware
@@ -456,18 +457,99 @@ def _date_or_month(v: str, name: str) -> str:
     raise HTTPException(400, f"{name} must look like 2027-01-15 or 2027-01")
 
 
+STAYS = [("Weekend", 2, 3), ("About a week", 5, 9), ("About two weeks", 12, 16), ("Longer", 17, 60)]
+
+
+def _range(v: str) -> tuple[dt.date, dt.date]:
+    """'2027-01-15' -> that day; '2027-01' -> the whole month (end exclusive)."""
+    if len(v) == 10:
+        day = dt.date.fromisoformat(v)
+        return day, day + dt.timedelta(days=1)
+    return ingest._month_bounds(v)
+
+
+def _oneway_by_date(route: str, start: dt.date, end: dt.date) -> dict[dt.date, dict]:
+    """Cheapest real one-way fare per departure date (latest snapshot), fetching the month(s) if needed."""
+    months = sorted({f"{x.year:04d}-{x.month:02d}" for x in (start, end - dt.timedelta(days=1))})
+    for month in months:
+        if travelpayouts.enabled() and not ingest.month_is_fresh(route, month):
+            try:
+                ingest.fetch_route_month(route, month)
+            except Exception as e:
+                log.warning("one-way fetch failed %s %s: %s", route, month, e)
+    f = db.fares.c
+    out: dict[dt.date, dict] = {}
+    with db.connect() as c:
+        day = c.execute(select(func.max(f.observed)).where(and_(
+            f.route == route, f.source != "synthetic", f.depart >= start, f.depart < end))).scalar()
+        if day is None:
+            return out
+        for r in db.rows(c.execute(select(f.depart, f.price, f.carrier, f.transfers, f.link).where(and_(
+                f.route == route, f.source != "synthetic", f.observed == day, f.depart >= start, f.depart < end)))):
+            if r["depart"] not in out or r["price"] < out[r["depart"]]["price"]:
+                out[r["depart"]] = r
+    return out
+
+
+def _leg(r: dict, when: dt.date) -> dict:
+    return {"date": when.isoformat(), "price": round(r["price"], 2), "carrier": r["carrier"],
+            "transfers": r.get("transfers"), "link": travelpayouts.with_marker(r["link"]) if r.get("link") else None}
+
+
+def _combos(route: str, back_route: str, dep: tuple[dt.date, dt.date], ret: tuple[dt.date, dt.date],
+            min_nights: int, max_nights: int, limit: int = 6) -> list[dict]:
+    """'Mix and match': two one-way tickets (any airline each way), cheapest first."""
+    out_f = _oneway_by_date(route, *dep)
+    back_f = _oneway_by_date(back_route, *ret)
+    pairs = []
+    for a, fa in out_f.items():
+        for b, fb in back_f.items():
+            if min_nights <= (b - a).days <= max_nights:
+                pairs.append({"depart": a.isoformat(), "return": b.isoformat(), "nights": (b - a).days,
+                              "price": round(fa["price"] + fb["price"], 2), "out": _leg(fa, a), "back": _leg(fb, b),
+                              "mixed": (fa["carrier"] or "?") != (fb["carrier"] or "?")})
+    pairs.sort(key=lambda p: p["price"])
+    return pairs[:limit]
+
+
+def _return_forecast(route: str, back_route: str, trip: dict | None) -> dict | None:
+    """Model call for each leg of a return trip plus the total. Legs are forecast as one-way fares."""
+    if not trip:
+        return None
+    legs = []
+    for r, key in ((route, "out"), (back_route, "back")):
+        leg = trip[key]
+        base = _route_base(r)
+        if base is None:
+            return None
+        adv = model().advise(r, dt.date.fromisoformat(leg["date"]), leg["price"], base=base)
+        legs.append({k: v for k, v in adv.items() if k != "curve"})
+    now = sum(x["current_price"] for x in legs)
+    low = sum(x["expected_low"] for x in legs)
+    return {"out": legs[0], "back": legs[1], "total_now": round(now, 2), "total_expected_low": round(low, 2),
+            "action": "WAIT" if any(x["action"] == "WAIT" for x in legs) else "BUY"}
+
+
 @app.get("/api/search-return")
-def search_return(origin: str, destination: str, depart: str, ret: str, request: Request):
-    """Real round-trip fares (cheapest first). Dates are YYYY-MM-DD, or YYYY-MM for a whole month.
-    Forecasts are for one-way fares, so none are attached here."""
+def search_return(origin: str, destination: str, depart: str, ret: str, request: Request,
+                  min_nights: int | None = None, max_nights: int | None = None):
+    """Real round-trip fares plus 'mix and match' pairs of one-way tickets. Dates are YYYY-MM-DD, or
+    YYYY-MM for a whole month. In month mode a minimum stay applies (default 2 nights) and the best
+    trip for each typical stay length is listed. Exact dates always get their exact-date result."""
     o, d = origin.strip().upper(), destination.strip().upper()
     if not (IATA.match(o) and IATA.match(d)) or o == d:
         raise HTTPException(400, "Choose two different cities or airports")
     depart, ret = _date_or_month(depart, "Departure"), _date_or_month(ret, "Return")
     if ret < depart:
         raise HTTPException(400, "The return must be after the departure")
+    exact = len(depart) == 10 and len(ret) == 10
+    if exact:
+        lo = hi = (dt.date.fromisoformat(ret) - dt.date.fromisoformat(depart)).days
+    else:
+        lo = max(0, min(min_nights if min_nights is not None else 2, 60))
+        hi = max(lo, min(max_nights if max_nights is not None else 60, 60))
     _rate_limit(request, "search", SEARCH_LIMIT_PER_MIN)
-    route = f"{o}-{d}"
+    route, back_route = f"{o}-{d}", f"{d}-{o}"
     ingest.register_search(route)
 
     def build():
@@ -477,15 +559,39 @@ def search_return(origin: str, destination: str, depart: str, ret: str, request:
             log.warning("return search failed %s %s %s: %s", route, depart, ret, e)
             rows = []
         today = dt.date.today()
-        rows = [r for r in rows if r["depart"] > today and r["return"] >= r["depart"]][:60]
+        rows = [r for r in rows if r["depart"] > today and lo <= (r["return"] - r["depart"]).days <= hi]
+        for r in rows:
+            r["nights"] = (r["return"] - r["depart"]).days
+        iso = lambda r: {**r, "depart": r["depart"].isoformat(), "return": r["return"].isoformat()}  # noqa: E731
         best: dict[str, dict] = {}
         for r in rows:
             best.setdefault(r["carrier"] or "?", r)
+        by_stay = []
+        if not exact:
+            for label, a, b in STAYS:
+                hit = next((r for r in rows if a <= r["nights"] <= b), None)
+                if hit:
+                    by_stay.append({"label": label, **iso(hit)})
+        try:
+            combos = _combos(route, back_route, _range(depart), _range(ret), lo, hi)
+        except Exception as e:
+            log.warning("combo search failed %s: %s", route, e)
+            combos = []
+        cheapest_rt = rows[0]["price"] if rows else None
+        for cmb in combos:
+            cmb["saving_vs_return"] = round(cheapest_rt - cmb["price"], 2) if cheapest_rt else None
+        # forecast the cheapest option's legs (a mix-and-match pair has both legs as one-way fares)
+        try:
+            fc = _return_forecast(route, back_route, combos[0] if combos else None)
+        except Exception as e:
+            log.warning("return forecast failed %s: %s", route, e)
+            fc = None
         return {"route": _meta_out(route, _route_meta([route]).get(route)), "depart": depart, "return": ret,
-                "trips": [{**r, "depart": r["depart"].isoformat(), "return": r["return"].isoformat()} for r in rows],
-                "airlines": [{**v, "depart": v["depart"].isoformat(), "return": v["return"].isoformat()}
-                             for v in sorted(best.values(), key=lambda x: x["price"])]}
-    return cached(f"ret:{route}:{depart}:{ret}", build, seconds=300)
+                "exact": exact, "min_nights": lo, "max_nights": hi,
+                "trips": [iso(r) for r in rows[:60]],
+                "by_stay": by_stay, "combos": combos, "forecast": fc,
+                "airlines": [iso(v) for v in sorted(best.values(), key=lambda x: x["price"])]}
+    return cached(f"ret:{route}:{depart}:{ret}:{lo}:{hi}", build, seconds=300)
 
 
 @app.get("/api/route-airlines/{route}")
@@ -684,36 +790,49 @@ def drops(response: Response, limit: int = 12):
             df = pd.DataFrame(db.rows(c.execute(
                 select(f.route, f.depart, f.price, f.carrier, f.link)
                 .join(latest, and_(f.route == latest.c.route, f.observed == latest.c.day))
-                .where(and_(f.source != "synthetic", f.depart >= today + dt.timedelta(days=21),
-                            f.depart <= today + dt.timedelta(days=180))))))
+                .where(and_(f.source != "synthetic", f.depart >= today + dt.timedelta(days=7),
+                            f.depart <= today + dt.timedelta(days=300))))))
         if df.empty:
             return []
-        # keep it light: up to 8 dates per route, spread across the window
+        # every route with live prices (featured, watched, searched, popular), up to 12 dates each
         df = df.sort_values(["route", "depart"]).reset_index(drop=True)
         pos = df.groupby("route").cumcount()
-        step = df.groupby("route")["depart"].transform("size").floordiv(8).clip(lower=1)
-        df = df[(pos % step == 0) & (pos // step < 8)]
+        step = df.groupby("route")["depart"].transform("size").floordiv(12).clip(lower=1)
+        df = df[(pos % step == 0) & (pos // step < 12)]
         bases = {r: _route_base(r) for r in df["route"].unique()}
-        df = df[df["route"].map(bases).notna()]
+        df = df[df["route"].map(bases).notna()].copy()
         if df.empty:
             return []
         outlook = model().drop_outlook([(bases[r.route], r.depart) for r in df.itertuples()])
         df["drop"] = [o[0] for o in outlook]
         df["best_day"] = [o[1] for o in outlook]
-        mae = model().mae or 0
-        df = df[(df["drop"] >= 0.05) & (df["price"] * df["drop"] >= mae * 0.5)]
-        df = df.sort_values("drop", ascending=False).drop_duplicates("route")
+        df["vs_typical"] = df["price"] / df["route"].map(bases) - 1
+        # how sure: the expected saving compared with the forecast's measured error on real fares
+        ev = getattr(model(), "forecast_eval", None) or {}
+        err = ev.get("mape") or model().mape_live or model().mape or 0.05
+        df["confidence"] = np.where(df["drop"] >= 2 * err, "high", np.where(df["drop"] >= err, "medium", "low"))
+        sig = df[df["drop"] >= max(0.03, err)].sort_values("drop", ascending=False)
+        near = df[(df["drop"] > 0.005) & (df["drop"] < max(0.03, err))].sort_values("drop", ascending=False)
+        # "buy now": the model sees no cheaper day ahead, and today's price is at or below the route's usual
+        buy = df[(df["drop"] <= 0.005) & (df["vs_typical"] <= 0)].sort_values("vs_typical")
+        picks = []
+        for kind, part in (("drop", sig), ("near", near), ("buy_now", buy)):
+            part = part.assign(kind=kind)
+            picks.append(part)
+        allp = pd.concat(picks).drop_duplicates("route")
         # variety: one route per destination and at most two per origin, so one city can't fill the list
-        df["o"], df["d"] = df["route"].str[:3], df["route"].str[4:]
-        df = df.drop_duplicates("d")
-        df = df[df.groupby("o").cumcount() < 2].head(limit)
-        meta = _route_meta(df["route"].tolist())
+        allp["o"], allp["d"] = allp["route"].str[:3], allp["route"].str[4:]
+        allp = allp.drop_duplicates("d")
+        allp = allp[allp.groupby("o").cumcount() < 2].head(limit)
+        meta = _route_meta(allp["route"].tolist())
         return [{
             **_meta_out(r.route, meta.get(r.route)),
             "route": r.route, "depart": r.depart.isoformat(), "price": round(r.price, 2),
             "predicted_price": round(r.price * (1 - r.drop), 2), "drop_pct": round(r.drop * 100, 1),
             "best_buy_date": r.best_day.isoformat(), "carrier": r.carrier, "link": r.link,
-        } for r in df.itertuples()]
+            "kind": r.kind, "confidence": r.confidence if r.kind != "buy_now" else None,
+            "vs_typical_pct": round(r.vs_typical * 100, 1),
+        } for r in allp.itertuples()]
     return cached(f"drops:{limit}", build, seconds=300)
 
 
@@ -830,14 +949,21 @@ def create_watch(w: WatchIn, request: Request, background: BackgroundTasks):
             token=security.hash_token(token), route=w.route, depart=w.depart, target_price=target_usd,
             target_local=target_local, currency=currency, modes=modes,
             email=email, email_verified=bool(email) and not send_confirm).returning(db.watches.c.id)).scalar()
+        chat = alerts.linked_chat(email) if email and not send_confirm else None
+        if chat:   # this address already has Telegram paired: no need to connect again
+            c.execute(update(db.watches).where(db.watches.c.id == wid).values(telegram_chat_id=chat))
         row = db.rows(c.execute(select(db.watches).where(db.watches.c.id == wid)))[0]
     if send_confirm:
         background.add_task(alerts.send_confirmation, row)
+    elif email:
+        background.add_task(alerts.send_receipt, row)
     ingest.register_search(w.route)  # keep watched routes fresh
-    tg = alerts.telegram_link(wid) if w.telegram else None
+    tg = alerts.telegram_link(wid) if w.telegram and not chat else None
     return {"id": wid, "token": token, "route": w.route, "depart": w.depart.isoformat(), "currency": currency,
             "target": target_local, "target_display": alerts.fmt(target_local, currency) if target_local else None,
-            "modes": modes.split(","), "email_confirmation_sent": send_confirm, "telegram_link": tg,
+            "modes": modes.split(","), "email_confirmation_sent": send_confirm,
+            "email_already_confirmed": bool(email) and not send_confirm,
+            "telegram_connected": bool(chat), "telegram_link": tg,
             "telegram_qr": f"/api/qr?data={quote(tg, safe='')}" if tg else None}
 
 
@@ -860,6 +986,7 @@ def confirm_watch(w: int, s: str):
             return _page("Alert not found", "This alert was removed or the trip has already departed.", 404)
         # confirming one alert verifies the address for all of that person's alerts
         c.execute(update(db.watches).where(db.watches.c.email == row.email).values(email_verified=True))
+    alerts.email_confirmed(row.email)
     return _page("Alert confirmed", "You'll only hear from us when it matters, at most once a day per trip. "
                  "Every email has a link to manage all your alerts.")
 
@@ -898,16 +1025,10 @@ async def telegram_webhook(request: Request, x_telegram_bot_api_secret_token: st
         return {"ok": True}
     m = re.fullmatch(r"/start w(\d{1,10})_([0-9a-f]{32})", text)
     if m and security.verify("tg", int(m[1]), m[2]):
-        with db.connect() as c:
-            row = c.execute(select(db.watches.c.route, db.watches.c.depart).where(db.watches.c.id == int(m[1]))).first()
-            if row:
-                c.execute(update(db.watches).where(db.watches.c.id == int(m[1])).values(telegram_chat_id=chat_id))
-        reply = (f"✅ Connected to DodoFare. I'll message you about {row.route[:3]} → {row.route[4:]} on "
-                 f"{row.depart:%d %b %Y} (at most once a day). Send /stop to stop all alerts." if row
-                 else "That alert no longer exists.")
+        w, paired_now = alerts.pair_telegram(int(m[1]), chat_id)
+        reply = alerts.telegram_connected_text(w, paired_now) if w else "That alert no longer exists."
     elif text == "/stop":
-        with db.connect() as c:
-            c.execute(update(db.watches).where(db.watches.c.telegram_chat_id == chat_id).values(telegram_chat_id=None))
+        alerts.unpair_telegram(chat_id=chat_id)
         reply = "🛑 Done. You won't get any more DodoFare alerts here."
     else:
         reply = ("Hi! I'm the DodoFare bot. Set a price alert on DodoFare and tap 'Connect Telegram' "
@@ -991,6 +1112,8 @@ def manage_list(x_manage_token: str | None = Header(default=None)):
     with db.connect() as c:
         # opening the link proves the inbox is theirs, so their alerts count as confirmed
         c.execute(update(db.watches).where(db.watches.c.email == email).values(email_verified=True))
+    alerts.email_confirmed(email)
+    with db.connect() as c:
         ws = db.rows(c.execute(select(db.watches).where(db.watches.c.email == email).order_by(db.watches.c.depart)))
         out = []
         for w in ws:
@@ -1000,7 +1123,14 @@ def manage_list(x_manage_token: str | None = Header(default=None)):
         m = _meta_out(o["route"], meta.get(o["route"]))
         o["origin_name"], o["dest_name"] = m["origin_name"], m["dest_name"]
     masked = email[0] + "•••" + email[email.index("@"):]
-    return {"email": masked, "watches": out, "modes": alerts.MODE_LABELS, "telegram": notify.telegram_enabled()}
+    return {"email": masked, "watches": out, "modes": alerts.MODE_LABELS, "telegram": notify.telegram_enabled(),
+            "telegram_connected": alerts.linked_chat(email) is not None}
+
+
+@app.delete("/api/manage/telegram", status_code=204)
+def manage_unlink_telegram(x_manage_token: str | None = Header(default=None)):
+    """Unpair Telegram from this email: no more Telegram messages for any of its alerts."""
+    alerts.unpair_telegram(email=_manage_email(x_manage_token))
 
 
 def _owned_watch(c, watch_id: int, email: str) -> dict:

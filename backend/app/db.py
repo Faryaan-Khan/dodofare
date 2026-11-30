@@ -149,6 +149,14 @@ popular = Table(  # recomputed weekly: DodoFare users' searches + worldwide dema
     Column("updated", DateTime, nullable=False),
 )
 
+telegram_links = Table(  # an email address paired with a Telegram chat; active once the email is confirmed
+    "telegram_links", metadata,
+    Column("email", String(255), primary_key=True),
+    Column("chat_id", String(64), nullable=False, index=True),
+    Column("verified", Boolean, nullable=False, default=False),
+    Column("linked_at", DateTime, nullable=False),        # naive UTC
+)
+
 job_lock = Table(
     "job_lock", metadata,
     Column("name", String(32), primary_key=True),

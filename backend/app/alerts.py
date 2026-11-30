@@ -138,6 +138,102 @@ def telegram_link(watch_id: int) -> str | None:
     return f"https://t.me/{bot}?start=w{watch_id}_{security.sign('tg', watch_id)}" if bot else None
 
 
+def linked_chat(email: str | None) -> str | None:
+    """The Telegram chat paired with this email, if the pairing is confirmed."""
+    if not email:
+        return None
+    with db.connect() as c:
+        row = c.execute(select(db.telegram_links.c.chat_id).where(and_(
+            db.telegram_links.c.email == email.lower(), db.telegram_links.c.verified.is_(True)))).first()
+    return row.chat_id if row else None
+
+
+def pair_telegram(watch_id: int, chat_id: str) -> tuple[dict | None, bool]:
+    """Connect a chat to a watch (from the bot's /start link). If the watch has an email, the chat is
+    also paired with that email: straight away if the email is confirmed, otherwise held until it is.
+    Returns (watch, paired_now)."""
+    W = db.watches.c
+    L = db.telegram_links
+    with db.connect() as c:
+        rows = db.rows(c.execute(select(db.watches).where(W.id == watch_id)))
+        if not rows:
+            return None, False
+        w = rows[0]
+        c.execute(update(db.watches).where(W.id == watch_id).values(telegram_chat_id=chat_id))
+        w["telegram_chat_id"] = chat_id
+        if not w.get("email"):
+            return w, False
+        verified = bool(w.get("email_verified"))
+        c.execute(delete(L).where(L.c.email == w["email"]))
+        c.execute(insert(L), {"email": w["email"], "chat_id": chat_id, "verified": verified, "linked_at": utcnow()})
+        if verified:   # every alert for this email now goes to this chat too
+            c.execute(update(db.watches).where(W.email == w["email"]).values(telegram_chat_id=chat_id))
+    return w, verified
+
+
+def email_confirmed(email: str) -> None:
+    """Called when someone proves they own `email`: a Telegram pairing waiting for that proof becomes active."""
+    L = db.telegram_links
+    with db.connect() as c:
+        row = c.execute(select(L.c.chat_id).where(L.c.email == email)).first()
+        if row:
+            c.execute(update(L).where(L.c.email == email).values(verified=True))
+            c.execute(update(db.watches).where(db.watches.c.email == email).values(telegram_chat_id=row.chat_id))
+
+
+def unpair_telegram(email: str | None = None, chat_id: str | None = None) -> None:
+    L, W = db.telegram_links, db.watches.c
+    with db.connect() as c:
+        if email:
+            c.execute(delete(L).where(L.c.email == email))
+            c.execute(update(db.watches).where(W.email == email).values(telegram_chat_id=None))
+        if chat_id:
+            c.execute(delete(L).where(L.c.chat_id == chat_id))
+            c.execute(update(db.watches).where(W.telegram_chat_id == chat_id).values(telegram_chat_id=None))
+
+
+def limits_text(w: dict) -> str:
+    modes = parse_modes(w.get("modes"))
+    parts = []
+    if any(m in modes for m in ("target", "best_time", "lowest")):
+        parts.append("price alerts at most once a day for this trip (a repeat needs a further 5% drop)")
+    if "best_time" in modes:
+        parts.append("the best-time-to-buy message only once")
+    if "weekly" in modes:
+        parts.append("the summary once a week")
+    return "Limits: " + "; ".join(parts) + "." if parts else ""
+
+
+def telegram_connected_text(w: dict, paired_now: bool) -> str:
+    trip = f"{w['route'][:3]} → {w['route'][4:]} on {w['depart']:%d %b %Y}"
+    lines = [f"✅ Connected to {notify.BRAND}. I'll message you about {trip}.", describe_modes(w), limits_text(w)]
+    if w.get("email"):
+        masked = w["email"][0] + "•••" + w["email"][w["email"].index("@"):]
+        lines.append(f"This chat is now paired with {masked}: your other and future alerts for it will come here too."
+                     if paired_now else
+                     f"Once you confirm {masked} from the email we sent, all alerts for that address will come here too.")
+    lines.append("Send /stop to stop all alerts here.")
+    return "\n".join(x for x in lines if x)
+
+
+# ---------------- "alert is set" receipt (address already confirmed) ----------------
+
+def send_receipt(w: dict) -> bool:
+    base = notify.public_url()
+    unsub = f"{base}/api/watches/unsubscribe?w={w['id']}&s={security.sign('unsub', w['id'])}"
+    trip = f"{w['route'][:3]} → {w['route'][4:]} on {w['depart']:%a %d %b %Y}"
+    manage = create_manage_link(w["email"], MANAGE_TTL_IN_ALERTS)
+    tg_line = ("Telegram is connected for this address, so alerts go there too." if w.get("telegram_chat_id") else "")
+    lines = [f"Your alert for <b>{html.escape(trip)}</b> is set. Your address is already confirmed, so there's nothing to do.",
+             html.escape(describe_modes(w)), html.escape(limits_text(w))] + ([html.escape(tg_line)] if tg_line else [])
+    text = (f"Your {notify.BRAND} alert for {trip} is set.\n{describe_modes(w)}\n{limits_text(w)}\n{tg_line}\n"
+            f"Manage my alerts: {manage}\nStop this alert: {unsub}")
+    return notify.send_email(w["email"], f"Alert set: {w['route'][:3]} → {w['route'][4:]} on {w['depart']:%d %b}", text,
+                             notify.email_html("Your price alert is set", lines, ("Manage my alerts", manage),
+                                               f'<a href="{html.escape(unsub)}" style="color:#8c6d3a">Stop this alert</a>'),
+                             unsub)
+
+
 # ---------------- confirmation email ----------------
 
 def send_confirmation(w: dict) -> bool:
