@@ -8,7 +8,8 @@ All notable changes to DodoFare (called Skyward up to v2.2.1). Versions follow [
 - **Return trips, properly**:
   - a stay-length picker for whole-month searches (default 2+ nights, no more same-day "returns");
   - the best trip for each stay (weekend, about a week, about two weeks, longer);
-  - exact dates always show the fares for exactly those dates, even if they aren't cheap.
+  - exact dates always show the fares for exactly those dates, even if they aren't cheap; if none are cached yet,
+    the closest dates (within a few days) are shown and clearly labelled.
 - **Mix and match**: two one-way tickets, possibly on different airlines (e.g. out on AirAsia, back on Batik Air),
   when that's cheaper than a return ticket, with a booking link for each leg and the saving shown.
 - **Model call for return trips**: BUY/WAIT for each leg plus the total now and the expected low.

@@ -510,7 +510,12 @@ def test_return_trips_stay_combos_and_forecast(monkeypatch):
         # exact dates: that exact trip is shown even when it isn't cheap
         e = c.get(f"/api/search-return?origin=KUL&destination=PEN&depart={nxt.isoformat()}"
                   f"&ret={(nxt + dt.timedelta(days=3)).isoformat()}").json()
-        assert e["exact"] and [t["price"] for t in e["trips"]] == [260.0] and e["by_stay"] == []
+        assert e["exact"] and [t["price"] for t in e["trips"]] == [260.0] and e["by_stay"] == [] and not e["nearby"]
+        # nothing cached for exactly the chosen dates: the closest dates are shown, clearly flagged
+        n = c.get(f"/api/search-return?origin=KUL&destination=PEN&depart={nxt.isoformat()}"
+                  f"&ret={(nxt + dt.timedelta(days=4)).isoformat()}").json()
+        assert n["nearby"] and n["trips"][0]["return"] == (nxt + dt.timedelta(days=3)).isoformat()
+        assert n["combos"] and n["combos"][0]["back"]["date"] == (nxt + dt.timedelta(days=7)).isoformat()
         # a custom minimum stay is respected
         s = c.get(f"/api/search-return?origin=KUL&destination=PEN&depart={nxt:%Y-%m}&ret={nxt:%Y-%m}&min_nights=5").json()
         assert all(t["nights"] >= 5 for t in s["trips"]) and all(x["nights"] >= 5 for x in s["combos"])

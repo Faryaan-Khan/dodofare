@@ -572,8 +572,30 @@ def search_return(origin: str, destination: str, depart: str, ret: str, request:
                 hit = next((r for r in rows if a <= r["nights"] <= b), None)
                 if hit:
                     by_stay.append({"label": label, **iso(hit)})
+        nearby = False
+        if exact and not rows:
+            # nothing cached for exactly these dates: show the closest dates we do have, clearly labelled
+            D, R = dt.date.fromisoformat(depart), dt.date.fromisoformat(ret)
+            try:
+                month_rows = travelpayouts.fetch_return(o, d, depart[:7], ret[:7])
+            except Exception as e:
+                log.warning("nearby return search failed %s: %s", route, e)
+                month_rows = []
+            dist = lambda r: abs((r["depart"] - D).days) + abs((r["return"] - R).days)  # noqa: E731
+            rows = sorted([r for r in month_rows if r["depart"] > today and r["return"] > r["depart"] and dist(r) <= 6],
+                          key=lambda r: (dist(r), r["price"]))[:10]
+            for r in rows:
+                r["nights"] = (r["return"] - r["depart"]).days
+            nearby = bool(rows)
         try:
             combos = _combos(route, back_route, _range(depart), _range(ret), lo, hi)
+            if exact and not combos:
+                D, R = dt.date.fromisoformat(depart), dt.date.fromisoformat(ret)
+                wide = _combos(route, back_route, (max(D - dt.timedelta(days=3), today + dt.timedelta(days=1)), D + dt.timedelta(days=4)),
+                               (R - dt.timedelta(days=3), R + dt.timedelta(days=4)), max(1, lo - 3), hi + 3, limit=200)
+                combos = sorted(wide, key=lambda p: (abs((dt.date.fromisoformat(p["depart"]) - D).days)
+                                                     + abs((dt.date.fromisoformat(p["return"]) - R).days), p["price"]))[:6]
+                nearby = nearby or bool(combos)
         except Exception as e:
             log.warning("combo search failed %s: %s", route, e)
             combos = []
@@ -587,7 +609,7 @@ def search_return(origin: str, destination: str, depart: str, ret: str, request:
             log.warning("return forecast failed %s: %s", route, e)
             fc = None
         return {"route": _meta_out(route, _route_meta([route]).get(route)), "depart": depart, "return": ret,
-                "exact": exact, "min_nights": lo, "max_nights": hi,
+                "exact": exact, "nearby": nearby, "min_nights": lo, "max_nights": hi,
                 "trips": [iso(r) for r in rows[:60]],
                 "by_stay": by_stay, "combos": combos, "forecast": fc,
                 "airlines": [iso(v) for v in sorted(best.values(), key=lambda x: x["price"])]}

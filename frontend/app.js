@@ -439,7 +439,9 @@ function renderReturns() {
   $("s-call-sub").textContent = fc
     ? `both legs: out ${fc.out.action}, back ${fc.back.action} · now ${money(fc.total_now)}, low ~${money(fc.total_expected_low)}`
     : "needs live one-way prices both ways";
-  $("returns-intro").textContent = r.exact
+  $("returns-intro").textContent = r.exact && r.nearby
+    ? `No fares are cached for exactly ${fmtDate(r.depart)} → ${fmtDate(r.return)} yet, so these are the closest dates we have (within a few days). The booking-site buttons above search your exact dates live.`
+    : r.exact
     ? `Every round-trip fare we have for exactly these dates, cheapest first, even if it isn't cheap. Click a price to open that trip.`
     : `Real round-trip fares with a stay of ${stayTxt}, cheapest first. Click a price to open that exact trip, or use Compare for other sites.`;
   $("stay-chips").hidden = !(r.by_stay || []).length;
