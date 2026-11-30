@@ -78,8 +78,26 @@ _hits: dict[str, collections.deque] = collections.defaultdict(collections.deque)
 _hits_lock = threading.Lock()
 
 
+def client_ip(request: Request) -> tuple[str, str]:
+    """The visitor's real IP for rate limiting, and where it came from.
+
+    Anyone can send a fake X-Forwarded-For, so its left-most entry (what the proxy-header middleware
+    picks) can't be trusted. The site sits behind Cloudflare, which sets CF-Connecting-IP itself and
+    blocks requests that try to set it, so that header is used first. Without it, the right-most
+    X-Forwarded-For entry (added by our own proxy) is used, then the socket address."""
+    h = request.headers
+    for name, src in (("cf-connecting-ip", "cf"), ("true-client-ip", "tci")):
+        v = (h.get(name) or "").strip()
+        if v and len(v) <= 45:
+            return v, src
+    xff = [p.strip() for p in (h.get("x-forwarded-for") or "").split(",") if p.strip()]
+    if xff and len(xff[-1]) <= 45:
+        return xff[-1], "xff"
+    return (request.client.host if request.client else "?"), "peer"
+
+
 def _rate_limit(request: Request, bucket: str, per_minute: int) -> None:
-    ip = request.client.host if request.client else "?"
+    ip, _ = client_ip(request)
     now = time.monotonic()
     with _hits_lock:
         q = _hits[f"{bucket}:{ip}"]
@@ -216,6 +234,8 @@ async def guard(request: Request, call_next):
         except HTTPException as e:
             return JSONResponse({"detail": e.detail}, status_code=429, headers={"Retry-After": "60"})
     resp = await call_next(request)
+    if path == "/api/health":   # which source the rate limiter trusts (no IP is revealed)
+        resp.headers["X-RateLimit-Source"] = client_ip(request)[1]
     for k, v in SECURITY_HEADERS.items():
         if k == "Content-Security-Policy" and path in ("/docs", "/openapi.json"):
             continue  # Swagger UI needs its own inline scripts (docs are off in production)
@@ -405,7 +425,7 @@ def search(origin: str, destination: str, request: Request, month: str | None = 
         try:
             ingest.fetch_route_month(route, month)
         except Exception as e:
-            log.warning("search fetch failed %s %s: %s", route, month, e)
+            log.warning("search fetch failed %r %r: %s", route, month, e)
     for k in [k for k in _cache if k.startswith(("routes", "drops", "deals", "status", f"live:{route}"))]:
         _cache.pop(k, None)
 
@@ -743,7 +763,7 @@ def forecast(route: str, depart: dt.date, request: Request, current_price: float
         try:
             ingest.fetch_route_month(route, f"{depart.year:04d}-{depart.month:02d}")
         except Exception as e:
-            log.warning("forecast fetch failed %s: %s", route, e)
+            log.warning("forecast fetch failed %r: %s", route, e)
         base = _route_base(route)
     if base is None:
         raise HTTPException(404, f"No price data for {route} yet. Search it first.")

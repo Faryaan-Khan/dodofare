@@ -22,6 +22,9 @@ def _key() -> bytes:
     global _warned
     k = os.getenv("SECRET_KEY") or os.getenv("ADMIN_TOKEN")
     if not k:
+        if os.getenv("RENDER") or os.getenv("DATABASE_URL"):
+            # never sign links with a publicly known key on the real site
+            raise RuntimeError("SECRET_KEY must be set in production")
         if not _warned:
             log.warning("SECRET_KEY not set: using an insecure development key")
             _warned = True

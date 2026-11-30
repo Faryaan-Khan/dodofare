@@ -699,3 +699,30 @@ def test_synthetic_is_calibrated_to_live_prices():
 def test_db_url_normalisation(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgres://u:p@host/db?sslmode=require")
     assert db._url() == "postgresql+psycopg://u:p@host/db?sslmode=require"
+
+
+def test_retention_and_production_key_guard(monkeypatch):
+    from app import security
+    old = TODAY - dt.timedelta(days=500)
+    with db.connect() as c:
+        c.execute(db.fares.insert(), {"route": "ZZZ-YYY", "observed": old, "depart": old + dt.timedelta(days=10),
+                                      "price": 99.0, "is_sale": False, "source": "travelpayouts"})
+    out = ingest.run_retention()
+    assert out["fares"] >= 1
+    with db.connect() as c:
+        assert not c.execute(db.fares.select().where(db.fares.c.route == "ZZZ-YYY")).first()
+    # on the real site, links are never signed with the public development key
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("ADMIN_TOKEN", raising=False)
+    monkeypatch.setenv("RENDER", "true")
+    with pytest.raises(RuntimeError):
+        security.sign("confirm", 1)
+
+def test_rate_limit_ignores_fake_forwarded_for():
+    from app import main as main_mod
+    main_mod._hits.clear()
+    with TestClient(app) as c:
+        codes = [c.post("/api/manage/request", json={"email": "nobody@example.com"},
+                        headers={"X-Forwarded-For": f"203.0.113.{i}, 198.51.100.7"}).status_code for i in range(7)]
+        assert codes[:5] == [200] * 5 and 429 in codes[5:]
+        assert c.get("/api/health", headers={"CF-Connecting-IP": "198.51.100.9"}).headers["X-RateLimit-Source"] == "cf"

@@ -21,9 +21,9 @@ import logging
 
 import httpx
 import pandas as pd
-from sqlalchemy import and_, delete, func, insert, select, update
+from sqlalchemy import and_, delete, func, insert, select, text, update
 
-from . import db, notify
+from . import db
 from .model import FareForecaster
 from .sources import travelpayouts
 from .synthetic import ROUTES
@@ -159,7 +159,7 @@ def lookup_place(code: str) -> dict | None:
             if p["code"] == code:
                 return p
     except Exception as e:
-        log.warning("place lookup failed for %s: %s", code, e)
+        log.warning("place lookup failed for %r: %s", code, e)
     return None
 
 
@@ -204,6 +204,30 @@ def register_search(route: str) -> None:
 # ---- weekly popular routes: what DodoFare users search + what the world flies ----
 HUBS = ["KUL", "SIN", "BKK", "HKG", "TYO", "SEL", "DXB", "LON", "PAR", "NYC", "LAX", "SYD", "IST", "DEL", "JKT"]
 POPULAR_SIZE = 12
+RETENTION_JOB = "retention"
+RETAIN_FARES_DAYS = 400       # real fare history kept for training (about 13 months of departures)
+RETAIN_ALERT_LOG_DAYS = 180
+
+
+def run_retention() -> dict:
+    """Daily housekeeping so the free database (0.5 GB) never fills up: drop very old fare history,
+    old alert log rows, expired links and stale fare snapshots. Departed trips are still kept for
+    a year because they teach the model the booking curve."""
+    today = dt.date.today()
+    out = {}
+    with db.connect() as c:
+        f = db.fares.c
+        out["fares"] = c.execute(delete(db.fares).where(f.observed < today - dt.timedelta(days=RETAIN_FARES_DAYS))).rowcount
+        out["alerts"] = c.execute(delete(db.alerts).where(
+            db.alerts.c.created < dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=RETAIN_ALERT_LOG_DAYS))).rowcount
+        out["offers"] = c.execute(delete(db.fare_offers).where(db.fare_offers.c.depart < today)).rowcount
+        out["tokens"] = c.execute(delete(db.manage_tokens).where(db.manage_tokens.c.expires <= _utcnow())).rowcount
+        if c.dialect.name == "postgresql":
+            out["db_mb"] = round(c.execute(text("select pg_database_size(current_database())")).scalar() / 1e6, 1)
+    log.info("retention: %s", out)
+    return out
+
+
 POPULAR_JOB = "popular-v2"   # bump to force a recompute after changing the ranking rules
 
 
@@ -345,7 +369,19 @@ def retrain() -> FareForecaster:
     model = FareForecaster().fit(df)
     try:  # how well it forecasts real fares a few days ahead (vs. "price stays the same")
         live = df[df["live"].astype(bool)][["route", "depart", "observed", "price"]] if "live" in df else None
-        model.forecast_eval = model.backtest(live)
+        days = sorted(pd.to_datetime(live["observed"]).unique()) if live is not None and not live.empty else []
+        if len(days) >= 4:
+            # honest, leak-free check: a model trained only on data seen BEFORE the cut-off day
+            # forecasts the real fares seen on or after it, which it has never seen
+            cut = days[len(days) // 2]
+            early = FareForecaster().fit(df[pd.to_datetime(df["observed"]) < cut].reset_index(drop=True))
+            ev = early.backtest(live, cut=cut)
+            if ev:
+                model.trust, model.min_move = early.trust, early.min_move
+                ev.update(held_out=True, cutoff=pd.Timestamp(cut).date().isoformat())
+            model.forecast_eval = ev
+        else:
+            model.forecast_eval = model.backtest(live)
     except Exception as e:
         log.warning("backtest failed: %s", e)
         model.forecast_eval = None
@@ -392,6 +428,11 @@ def run_refresh(train: bool = True) -> dict:
         except Exception as e:
             log.warning("popular routes update failed: %s", e)
             db.release(POPULAR_JOB)
+    if db.try_acquire(RETENTION_JOB, 86400 - 600):   # once a day
+        try:
+            run_retention()
+        except Exception as e:
+            log.warning("retention failed: %s", e)
     if travelpayouts.enabled():
         saved = fetch_live()
         out["fetched"] = sum(saved.values())

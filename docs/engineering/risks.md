@@ -20,3 +20,12 @@
 - Prices are recent cached fares, not seat-level live quotes.
 - Coverage depends on what travellers searched recently; quiet routes and dates can have gaps.
 - No hotels (trivago-style hotel search is out of scope).
+
+## Review 2026-12-01
+| Risk | Status |
+| --- | --- |
+| Rate limits bypassed with a fake `X-Forwarded-For` header | Found and fixed in v2.5.1 (limits keyed on the client IP set by Cloudflare) |
+| Secrets committed to git | Checked: none in the full history; secret scanning and push protection on |
+| Database outgrows the free 0.5 GB | Mitigated: daily clean-up and size logging (v2.5.1) |
+| Forecast error flattered by testing on training data | Fixed: the published error is now measured on later data the model never saw |
+| Application-level flood from many IPs | Accepted on the free plan; upgrade path is a custom domain on your own Cloudflare account plus a paid Render plan |

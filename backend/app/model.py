@@ -90,7 +90,7 @@ class FareForecaster:
         self.model.fit(X, y, sample_weight=w)
         return self
 
-    def backtest(self, live: pd.DataFrame, max_gap_days: int = 14) -> dict | None:
+    def backtest(self, live: pd.DataFrame, max_gap_days: int = 14, cut=None) -> dict | None:
         """The job DodoFare actually does: given a real fare seen on one day, forecast the same flight's
         price a few days later. Compares the model with a naive 'price stays the same' baseline.
         `live` has route, depart, observed, price (real fares only)."""
@@ -113,7 +113,7 @@ class FareForecaster:
         # Tune how much of the model's move to trust on the earlier half of the checks,
         # then report on the later half, which the tuning never saw.
         seen = pd.to_datetime(cur["observed"]).to_numpy()
-        cut = np.sort(seen)[len(seen) // 2]
+        cut = np.datetime64(pd.Timestamp(cut)) if cut is not None else np.sort(seen)[len(seen) // 2]
         tune, test = seen < cut, seen >= cut
         if tune.sum() < 30 or test.sum() < 30:
             tune = test = np.ones(len(actual), bool)

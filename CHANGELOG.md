@@ -2,6 +2,19 @@
 
 All notable changes to DodoFare (called Skyward up to v2.2.1). Versions follow [semantic versioning](https://semver.org).
 
+## [2.5.1] - 2026-12-01
+
+### Security
+- Rate limits now use the real client IP set by Cloudflare, so they can't be dodged with a fake `X-Forwarded-For` header.
+- The app refuses to start in production without its own signing key.
+- User-supplied values are quoted in logs (no forged log lines).
+- Dependabot alerts and automatic security updates switched on; full git history scanned for leaked keys (none).
+
+### Changed
+- **Leak-free forecast check**: the published forecast error now comes from a model trained only on data seen before a
+  cut-off day, tested on real fares seen after it. How far to trust the model's predicted moves is learned the same way.
+- **Daily clean-up** keeps the free database small: fare history older than ~13 months, alert logs older than 6
+  months, past airline offers and expired links are removed; the database size is logged.
 ## [2.5.0] - 2026-11-30
 
 ### Added
