@@ -13,3 +13,6 @@ directly on GitHub.
 | [Risks and limitations](risks.md) | Risk register with mitigations; known limitations |
 
 See also [SECURITY.md](../../SECURITY.md) and the [CHANGELOG](../../CHANGELOG.md).
+
+
+For maintainers: [project log and handover](../maintainers/PROJECT_LOG.md) · [planned task: custom domain and going private](../maintainers/TASK-private-repo-and-domain.md)
