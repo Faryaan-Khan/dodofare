@@ -519,7 +519,7 @@ function renderSearch() {
       <td><a class="price" href="${esc(src)}" target="_blank" rel="noopener sponsored" title="Open this exact fare on Aviasales">${money(f.price)} ↗</a></td>
       <td>${vsTxt}</td><td>${outlook}</td>
       <td title="${esc(f.carrier || "")}">${esc(airlineName(f.carrier))}${f.flight_number ? ` <small class="muted">${esc(f.carrier || "")}${esc(f.flight_number)}</small>` : ""}</td>
-      <td>${f.transfers === 0 ? "Direct" : f.transfers ?? "–"}</td>
+      <td>${f.transfers === 0 ? "Direct" : f.transfers ?? "–"}${f.transfers > 0 ? `<span class="m-only"> stop${f.transfers > 1 ? "s" : ""}</span>` : ""}</td>
       <td><details class="book"><summary>Compare${f.offers?.length > 1 ? ` ${f.offers.length} airlines` : ""} ▾</summary><div class="menu">
         ${f.offers?.length ? `<p class="menu-h">Airlines on this date</p>${offerLinks(r, f.depart, f.offers)}<p class="menu-h">Search other sites</p>` : ""}
         ${providerLinks(r.origin, r.dest, f.depart, f.link, f.carrier, "")}</div></details></td></tr>`;
@@ -541,7 +541,7 @@ function renderAirlines() {
     const r = s.route, site = AIRLINES[a.carrier];
     return `<tr><td><b>${esc(airlineName(a.carrier))}</b> <small class="muted">${esc(a.carrier)}</small>${i === 0 ? ' <span class="chip good">cheapest</span>' : ""}</td>
       <td><a class="price" href="${esc(aviasalesUrl(r.origin, r.dest, a.depart, a.link))}" target="_blank" rel="noopener sponsored" title="Open this exact fare">${money(a.price)} ↗</a></td>
-      <td>${fmtDay(a.depart)}</td><td>${a.transfers === 0 ? "Direct" : a.transfers ?? "–"}</td><td>${a.dates} ${a.dates === 1 ? "date" : "dates"}</td>
+      <td>${fmtDay(a.depart)}</td><td>${a.transfers === 0 ? "Direct" : a.transfers ?? "–"}${a.transfers > 0 ? `<span class="m-only"> stop${a.transfers > 1 ? "s" : ""}</span>` : ""}</td><td>${a.dates} ${a.dates === 1 ? "date" : "dates"}</td>
       <td>${site ? `<a href="https://www.${esc(site[1])}" target="_blank" rel="noopener">${esc(site[1])} ↗</a>` : '<span class="muted">–</span>'}</td></tr>`;
   }).join("") : `<tr><td colspan="6" class="empty">Search a route to compare airlines.</td></tr>`;
   renderKnownAirlines();

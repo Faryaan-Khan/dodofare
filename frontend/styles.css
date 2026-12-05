@@ -516,3 +516,219 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
 .tg-status { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 18px; padding: 12px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
 .tg-status .btn { margin-left: auto; }
 @media (max-width: 760px) { .search-dates > .field, .search-dates > #stay-field { flex: 1 1 100%; } .search-dates > .btn { width: 100%; } }
+
+/* ===================== v2.6: phone layout =====================
+   Everything below only applies to phone-sized screens (760px and narrower), so the
+   desktop and tablet layouts are untouched. Same charcoal + gold look, re-laid out for one thumb:
+   a compact top bar, an app-style tab bar at the bottom, card rows instead of wide tables,
+   bottom sheets for the Compare menus, and a globe that no longer traps page scrolling. */
+.m-only, .m-more { display: none; }
+@media (max-width: 760px) {
+  html { scroll-padding-top: 72px; -webkit-text-size-adjust: 100%; }
+  body { background-attachment: scroll; -webkit-tap-highlight-color: transparent; }
+  .m-only { display: inline; }
+
+  /* top bar: logo left, currency + day/night right */
+  .sidebar {
+    position: sticky; top: 0; z-index: 40; height: 60px; padding: 0 14px; padding-top: env(safe-area-inset-top);
+    box-sizing: content-box; overflow: visible; gap: 0; background: none;
+  }
+  /* the blur sits on a pseudo-element: a backdrop-filter on the bar itself would trap the fixed tab bar inside it */
+  .sidebar::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  }
+  .brand { gap: 8px; } .brand .wings { width: 40px; height: 16px; }
+  .wordmark { font-size: 17px; letter-spacing: .24em; margin-left: .1em; }
+  .top-actions { position: fixed; z-index: 41; top: calc(9px + env(safe-area-inset-top)); right: 14px; gap: 8px; }
+  .currency select { width: 88px; padding: 9px 26px 9px 11px; background-position: right 10px center; border-radius: 12px; text-overflow: ellipsis; }
+  .theme-toggle { width: 42px; height: 42px; }
+
+  /* bottom tab bar (the old sidebar menu) */
+  .nav {
+    position: fixed; z-index: 45; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--panel) 90%, transparent); backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2);
+    border-top: 1px solid var(--line-2); box-shadow: 0 -12px 30px -18px rgba(0,0,0,.6);
+  }
+  .nav a, .nav a.nav-page {
+    flex-direction: column; justify-content: center; gap: 3px; min-width: 0; margin: 0; padding: 6px 0 4px; border: 0; border-radius: 12px;
+    font-size: 0; color: var(--muted); white-space: nowrap; background: none;
+  }
+  .nav a svg { width: 21px; height: 21px; transition: transform .2s; }
+  .nav a::after { font-size: 10.5px; font-weight: 600; letter-spacing: .01em; line-height: 1; }
+  .nav a[href="#top"] { display: none; }
+  .nav a[href="#search-card"]::after { content: "Search"; }
+  .nav a[href="#fares"]::after { content: "Fares"; }
+  .nav a[href="#drops"]::after { content: "Drops"; }
+  .nav a[href="#deals"]::after { content: "Deals"; }
+  .nav a[href="#alerts"]::after { content: "Alerts"; }
+  .nav a.nav-page::after { content: "Guide"; }
+  .nav a:hover { background: none; color: var(--muted); }
+  .nav a.active { color: var(--gold-2); background: none; border: 0; }
+  [data-theme="light"] .nav a.active { color: var(--gold); }
+  .nav a.active svg { transform: translateY(-1px); }
+  .nav a:active svg { transform: scale(.9); }
+  /* at the very top the "Dashboard" item is active: light up Search instead */
+  .nav:has(a[href="#top"].active) a[href="#search-card"] { color: var(--gold-2); }
+  [data-theme="light"] .nav:has(a[href="#top"].active) a[href="#search-card"] { color: var(--gold); }
+
+  /* page rhythm */
+  .main { padding: 14px 12px calc(84px + env(safe-area-inset-bottom)); }
+  .topbar { padding-bottom: 14px; }
+  .greet h1 { font-size: 22px; }
+  .card { padding: 16px; border-radius: 16px; margin-bottom: 14px; }
+  .grid-hero, .grid-2 { gap: 14px; margin-bottom: 14px; } .side-col { gap: 14px; }
+  .card-head { flex-wrap: wrap; row-gap: 4px; }
+  .toast { bottom: calc(84px + env(safe-area-inset-bottom)); max-width: calc(100vw - 32px); }
+
+  /* forms: 16px text stops iPhones zooming in on every tap; bigger touch targets */
+  .field input, .field select, .ask-form input, .currency select { font-size: 16px; }
+  .field input, .field select { padding: 12px; }
+  /* From and To stacked full width, swap button between them on the right */
+  .search-form { grid-template-columns: minmax(0, 1fr) auto; }
+  .search-form > .field.place:first-child { grid-column: 1; grid-row: 1; }
+  .search-form > .field.place:nth-child(3) { grid-column: 1; grid-row: 2; }
+  .search-form > .swap { grid-column: 2; grid-row: 1 / 3; align-self: center; margin-top: 18px; height: 44px; width: 44px; border-radius: 50%; transform: rotate(90deg); }
+  .search-dates { grid-row: 3; }
+  .btn { padding: 14px 20px; font-size: 15px; }
+  .btn.sm { padding: 10px 12px; font-size: 13px; }
+  .search-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .seg { display: flex; } .seg button { flex: 1; padding: 9px 6px; font-size: 13px; }
+  .search-dates input[type="month"], .search-dates input[type="date"] { min-width: 0; }
+  .search-form { gap: 10px 8px; }
+  .check { padding: 8px 0; }
+  .check input { width: 20px; height: 20px; }
+  .suggest { max-height: 50vh; } .suggest li { padding: 11px 10px; }
+
+  /* route header + stats */
+  .route-title { margin-top: 18px; } .route-title h2 { font-size: 21px; gap: 10px; }
+  .stats { gap: 10px; margin: 14px 0; }
+
+  /* globe: a vertical swipe scrolls the page, a sideways swipe spins the earth */
+  .globe-wrap { height: 300px; touch-action: pan-y; }
+  #globe canvas { touch-action: pan-y !important; }
+  .globe-hint { font-size: 0; right: 14px; text-align: center; }
+  .globe-hint::after { content: "Swipe sideways to spin · pinch to zoom · tap an airport"; font-size: 11px; }
+  .globe-pop { left: 10px; right: 10px; top: auto; bottom: 10px; width: auto; }
+  .providers { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 6px; scrollbar-width: none; scroll-snap-type: x proximity; }
+  .providers::-webkit-scrollbar { display: none; }
+  .provider { flex: none; scroll-snap-align: start; padding: 9px 13px; }
+
+  /* lists */
+  .flight-list li { gap: 10px; }
+  .flight-list a.row .right { display: grid; grid-template-columns: auto auto; justify-content: end; align-items: center; gap: 3px 6px; }
+  .flight-list a.row .right b { white-space: nowrap; }
+  .flight-list a.row .right .saving { grid-column: 1 / -1; }
+  .tiles { gap: 8px; }
+
+  /* tables become card rows */
+  .table-wrap { max-height: none; overflow: visible; margin: 0; }
+  .table-wrap table, .table-wrap tbody { display: block; }
+  .table-wrap thead { display: none; }
+  .table-wrap tbody tr {
+    display: grid; align-items: center; gap: 6px 10px; padding: 13px 10px; margin: 0 -10px; border-bottom: 1px solid var(--line); border-radius: 12px;
+  }
+  .table-wrap tbody tr:last-child { border-bottom: 0; }
+  .table-wrap td { display: block; padding: 0; border: 0; min-width: 0; }
+  .table-wrap td.empty { grid-column: 1 / -1; padding: 4px 0; }
+  .table-wrap tbody tr.sel { background: var(--gold-soft); box-shadow: inset 2px 0 0 var(--gold); }
+  td a.price { font-size: 16px; white-space: nowrap; }
+
+  /* fares by date: date ... price / airline · stops ... vs typical / outlook ... compare */
+  /* rows are flex lines: the two invisible ::before/::after items force the line breaks */
+  #fare-body tr, #airline-body tr, #return-body tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+  #fare-body tr::before, #fare-body tr::after, #airline-body tr::before, #return-body tr::before { content: ""; flex-basis: 100%; height: 6px; }
+  #fare-body tr::before, #airline-body tr::before, #return-body tr::before { order: 3; }
+  #fare-body tr::after { order: 7; }
+  .table-wrap td.empty { flex-basis: 100%; }
+  #fare-body td:nth-child(2), #airline-body td:nth-child(2), #return-body td:nth-child(3) { margin-left: auto; text-align: right; }
+
+  /* fares by date: date ... price / airline · stops ... vs typical / outlook ... compare */
+  #fare-body td:nth-child(1) { order: 1; font-weight: 600; font-size: 14.5px; }
+  #fare-body td:nth-child(2) { order: 2; }
+  #fare-body td:nth-child(5) { order: 4; display: block; min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); font-size: 12.5px; }
+  #fare-body td:nth-child(6) { order: 5; display: block; flex: none; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
+  #fare-body td:nth-child(6)::before { content: "· "; }
+  #fare-body td:nth-child(3) { order: 6; flex: none; margin-left: auto; text-align: right; font-size: 12.5px; white-space: nowrap; }
+  #fare-body td:nth-child(4) { order: 8; }
+  #fare-body td:nth-child(7) { order: 9; margin-left: auto; }
+
+  /* compare airlines: name ... price / date · stops ... website */
+  #airline-body td:nth-child(1) { order: 1; min-width: 0; }
+  #airline-body td:nth-child(2) { order: 2; }
+  #airline-body td:nth-child(3) { order: 4; flex: none; color: var(--text-2); font-size: 12.5px; white-space: nowrap; }
+  #airline-body td:nth-child(4) { order: 5; flex: none; display: block; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  #airline-body td:nth-child(4)::before { content: "· "; }
+  #airline-body td:nth-child(5) { display: none; }
+  #airline-body td:nth-child(6) { order: 6; display: block; margin-left: auto; min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+  #airline-body .chip { margin-left: 4px; }
+
+  /* return trips: out → back ... price / airline · stops ... compare */
+  #return-body td:nth-child(1) { order: 1; font-weight: 600; }
+  #return-body td:nth-child(2) { order: 2; font-weight: 600; margin-left: -2px; }
+  #return-body td:nth-child(2)::before { content: "→ "; color: var(--gold); }
+  #return-body td:nth-child(3) { order: 2; }
+  #return-body td:nth-child(4) { order: 4; min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); font-size: 12.5px; }
+  #return-body td:nth-child(5) { order: 5; flex: none; display: block; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  #return-body td:nth-child(5)::before { content: "· "; }
+  #return-body td:nth-child(6) { order: 6; display: block; margin-left: auto; }
+
+  /* mix and match: each leg on its own line, total on the right */
+  #combo-body tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "o t" "b n" "v v"; }
+  #combo-body td:nth-child(1) { grid-area: o; } #combo-body td:nth-child(2) { grid-area: b; }
+  #combo-body td a.price { font-size: 13px; white-space: normal; }
+  #combo-body td:nth-child(3) { grid-area: n; text-align: right; color: var(--muted); font-size: 12.5px; }
+  #combo-body td:nth-child(3)::after { content: " nights"; }
+  #combo-body td:nth-child(4) { grid-area: t; text-align: right; font-size: 16px; }
+  #combo-body td:nth-child(5) { grid-area: v; display: block; }
+
+  /* Compare ▾ menus open as a bottom sheet */
+  .book summary { display: inline-block; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(201,169,107,.35); background: var(--gold-soft); font-size: 12.5px; white-space: nowrap; }
+  .book[open] summary::before { content: ""; position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.5); cursor: default; }
+  .book .menu, .book[open] .menu {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 61; min-width: 0; max-height: 72vh; text-align: left;
+    padding: 8px 10px calc(14px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; border-bottom: 0;
+    box-shadow: 0 -20px 50px -10px rgba(0,0,0,.6); animation: sheet-up .25s cubic-bezier(.2,.8,.2,1);
+  }
+  .book .menu::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 4px; background: var(--line-2); margin: 2px auto 8px; }
+  .book .menu a { padding: 12px 10px; font-size: 14.5px; }
+
+  /* "also flying this route" + long tables: first few, then "Show all" */
+  .known-grid { grid-template-columns: 1fr; }
+  .known-item { padding: 11px 12px; }
+  .m-clip > :nth-child(n+7) { display: none !important; }
+  .known-grid.m-clip > :nth-child(n+5) { display: none !important; }
+  .m-more {
+    display: block; width: 100%; margin-top: 10px; padding: 11px; border-radius: 12px; cursor: pointer;
+    background: var(--card-3); border: 1px solid var(--line-2); color: var(--gold-2); font: 600 13.5px Inter, sans-serif;
+  }
+  [data-theme="light"] .m-more { color: var(--gold); }
+  .stay-chips { grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  /* charts a little shorter */
+  .chart-box { height: 230px; }
+
+  /* footer + small pages */
+  footer { padding-top: 8px; font-size: 11.5px; }
+  .notice { margin: 8vh 14px; padding: 24px 18px; }
+  .how-top { padding: 10px 14px; padding-top: calc(10px + env(safe-area-inset-top)); }
+  .how-top .brand.inline .wordmark { font-size: 17px; letter-spacing: .24em; }
+  .how-nav { gap: 10px; } .how-nav a { white-space: nowrap; font-size: 13px; }
+  .how-main { padding: 20px 14px 24px; }
+  .how-card { padding: 16px; border-radius: 16px; }
+}
+@media (max-width: 430px) { .how-top .brand .wings { display: none; } }
+@media (max-width: 380px) {
+  .brand .wings { display: none; }
+  .how-top .brand.inline .wordmark { font-size: 15px; letter-spacing: .2em; }
+  .nav a::after { font-size: 10px; }
+  .currency select { width: 80px; padding-left: 9px; padding-right: 22px; background-position: right 8px center; }
+  .theme-toggle { width: 40px; height: 40px; }
+}
+@media (max-width: 760px) and (hover: none) {
+  .tile:hover, a.stat-link[href]:hover { transform: none; }
+  .tile:active, a.stat-link:active, .provider:active, .flight-list li.click:active { transform: scale(.98); transition: transform .1s; }
+  .theme-toggle:hover { transform: none; }
+}
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }

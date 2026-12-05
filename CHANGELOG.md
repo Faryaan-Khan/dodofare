@@ -2,6 +2,24 @@
 
 All notable changes to DodoFare (called Skyward up to v2.2.1). Versions follow [semantic versioning](https://semver.org).
 
+## [2.6.0] - 2026-12-06
+
+### Added
+- **A proper phone layout** (screens 760px wide and narrower). Same charcoal-and-gold look, laid out for one thumb:
+  - a slim top bar with the logo, currency and the day/night switch (the "Dashboard" button is gone on phones);
+  - an app-style tab bar at the bottom: Search, Fares, Drops, Deals, Alerts and Guide;
+  - From and To stacked full width with the swap button between them;
+  - fares, airlines and return trips shown as tidy cards instead of tables that ran off the screen;
+  - the Compare menus open as a bottom sheet you can tap away;
+  - long lists show the first few with a "Show all" button;
+  - the booking-site buttons scroll sideways in one row.
+- The 3D earth no longer traps your thumb: swipe up or down to scroll the page, sideways to spin it.
+
+### Changed
+- Text boxes use 16px text on phones, so iPhones no longer zoom in when you tap them.
+- Bigger tap targets, no sticky hover effects on touch screens, and safe-area padding for phones with a notch.
+- The laptop and desktop layout is unchanged (checked element by element at 770 to 1440px wide).
+
 ## [2.5.1] - 2026-12-01
 
 ### Security

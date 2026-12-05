@@ -1,3 +1,3 @@
 # Copyright (c) 2026 Faryaan Khan
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-__version__ = "2.5.1"
+__version__ = "2.6.0"

@@ -94,6 +94,7 @@ Checks after a deploy:
 | 2.4.1 | 2026-11-29 | Forecasts start from today's real price; dashboard shows the error next to the no-change baseline |
 | 2.5.0 | 2026-11-30 | Stay length, best per stay, exact-date results with nearest-date fallback, mix-and-match one-ways, two-leg model call; Telegram paired with email; "alert set" receipt; drops panel never empty; globe popup closes on outside click |
 | 2.5.1 | 2026-11-30 | Security review: rate-limit bypass via fake `X-Forwarded-For` fixed; production key guard; leak-free held-out backtest; daily DB clean-up; Dependabot alerts on |
+| 2.6.0 | 2026-12-06 | Phone layout: top bar with currency + day/night, bottom tab bar, card rows instead of tables, bottom-sheet Compare menus, "Show all" for long lists, globe no longer traps scrolling; desktop unchanged |
 
 ## 6. Honest state of the model (2026-11-30)
 - It trains on real fares (about 7k after 4 days, growing daily) plus a synthetic baseline history used only for long-term
@@ -123,3 +124,5 @@ Checks after a deploy:
 - The rate limiter keys on Cloudflare's `CF-Connecting-IP` (`/api/health` returns `X-RateLimit-Source: cf` on the live site).
 - Signed links (confirm / unsubscribe / Telegram) use `SECRET_KEY`; changing it invalidates old links.
 - Never re-enable `/docs` in production; admin routes need `X-Admin-Token`.
+- Phone styles live in one block at the end of `frontend/styles.css` (`max-width: 760px`) plus `frontend/mobile.js`.
+  Keep phone changes inside that block so the desktop layout stays exactly as it is.
