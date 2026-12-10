@@ -95,6 +95,7 @@ Checks after a deploy:
 | 2.5.0 | 2026-11-30 | Stay length, best per stay, exact-date results with nearest-date fallback, mix-and-match one-ways, two-leg model call; Telegram paired with email; "alert set" receipt; drops panel never empty; globe popup closes on outside click |
 | 2.5.1 | 2026-11-30 | Security review: rate-limit bypass via fake `X-Forwarded-For` fixed; production key guard; leak-free held-out backtest; daily DB clean-up; Dependabot alerts on |
 | 2.6.0 | 2026-12-06 | Phone layout: top bar with currency + day/night, bottom tab bar, card rows instead of tables, bottom-sheet Compare menus, "Show all" for long lists, globe no longer traps scrolling; desktop unchanged |
+| 2.6.1 | 2026-12-11 | Phones: date/month boxes stay inside their cards on iPhone; day/night button shows a moon instead of a dot on iPhone |
 
 ## 6. Honest state of the model (2026-11-30)
 - It trains on real fares (about 7k after 4 days, growing daily) plus a synthetic baseline history used only for long-term

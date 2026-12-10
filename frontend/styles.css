@@ -543,6 +543,13 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
   .top-actions { position: fixed; z-index: 41; top: calc(9px + env(safe-area-inset-top)); right: 14px; gap: 8px; }
   .currency select { width: 88px; padding: 9px 26px 9px 11px; background-position: right 10px center; border-radius: 12px; text-overflow: ellipsis; }
   .theme-toggle { width: 42px; height: 42px; }
+  /* iPhone Safari ignores CSS r/cx/cy on SVG, so the moon showed as a dot: draw sun/moon with transforms instead */
+  .theme-toggle .sun-core { r: 5 !important; transform-box: view-box; transform-origin: 12px 12px; transition: transform .5s cubic-bezier(.5,1.6,.4,1); }
+  .theme-toggle .moon-bite { cx: 24px !important; cy: 4px !important; transition: transform .5s cubic-bezier(.5,1.6,.4,1); }
+  [data-theme="dark"] .theme-toggle .sun-core { transform: scale(1.8); }
+  [data-theme="dark"] .theme-toggle .moon-bite { transform: translate(-7px, 2px); }
+  [data-theme="light"] .theme-toggle .sun-core { transform: none; }
+  [data-theme="light"] .theme-toggle .moon-bite { transform: translate(2px, -6px); }
 
   /* bottom tab bar (the old sidebar menu) */
   .nav {
@@ -596,6 +603,15 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
   .search-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .seg { display: flex; } .seg button { flex: 1; padding: 9px 6px; font-size: 13px; }
   .search-dates input[type="month"], .search-dates input[type="date"] { min-width: 0; }
+  /* iPhones draw date/month boxes with their own minimum width, so they poked out of their cards.
+     Drop the native look, keep them inside the box, and left-align the value like the other fields. */
+  .field { max-width: 100%; }
+  input[type="date"], input[type="month"], input[type="time"], input[type="datetime-local"] {
+    -webkit-appearance: none; appearance: none; display: block; width: 100%; max-width: 100%; min-width: 0;
+    min-height: 48px; text-align: left; line-height: 1.3;
+  }
+  input[type="date"]::-webkit-date-and-time-value, input[type="month"]::-webkit-date-and-time-value,
+  input[type="time"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
   .search-form { gap: 10px 8px; }
   .check { padding: 8px 0; }
   .check input { width: 20px; height: 20px; }

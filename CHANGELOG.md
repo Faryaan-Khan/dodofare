@@ -2,6 +2,12 @@
 
 All notable changes to DodoFare (called Skyward up to v2.2.1). Versions follow [semantic versioning](https://semver.org).
 
+## [2.6.1] - 2026-12-11
+
+### Fixed (phones only)
+- Date and month boxes (search dates, the alert's departure date) no longer stick out past the right edge of their card on iPhones.
+- The day/night button now shows a proper moon (and sun) on iPhones instead of a small dot.
+
 ## [2.6.0] - 2026-12-06
 
 ### Added
